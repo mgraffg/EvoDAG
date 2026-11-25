@@ -14,7 +14,7 @@
 """Turn the results of the experiments into the tables of the article.
 
     python benchmarks/ecj2022/summary.py
-    python benchmarks/ecj2022/summary.py --quick --median --output tables.md
+    python benchmarks/ecj2022/summary.py --quick --output tables.md
     python benchmarks/ecj2022/summary.py --paper-tex path/to/paper.tex
 
 Prints Markdown with, for each of the three tables of the article (the 14
@@ -26,7 +26,10 @@ the p-value of the Friedman test. For the classifiers it also prints the trainin
 time per training example and its ranks (1 is the fastest). The datasets of
 the manifest that have no result are listed as incomplete. A result of an
 ensemble with a number of members other than the expected one (30, or 3 with
-``--quick``) counts as missing.
+``--quick``), or one that does not say ``"interface": "sklearn"``, counts as
+missing. The macro-F1 of an EvoDAG system is that of
+``EnsembleClassifier.predict``, the argmax of the median decision function of
+its members.
 
 A rank is 1 plus the number of systems that are strictly better: systems with
 the same value share the best rank of the tie and the following ranks are
@@ -79,24 +82,24 @@ def read_result(root, dataset, system, quick=False):
         return None
     with open(path) as fpt:
         result = json.load(fpt)
-    # a run with --members N is not the finished unit
+    # a run with --members N, or one of the native classes, is not the
+    # finished unit
     if (system in configs.CONFIGS and "error" not in result
-            and result.get("members") != configs.n_members(quick)):
+            and not runner.result_has_members(path, configs.n_members(quick))):
         return None
     return result
 
 
-def collect(root, datasets, systems, quick=False, median=False):
+def collect(root, datasets, systems, quick=False):
     """``(f1, time)``: dictionaries dataset -> system -> number (or ``None``
     for a missing result or an error); ``f1`` holds the macro-F1."""
-    key = "macro_f1_median" if median else "macro_f1"
     f1, seconds = {}, {}
     for dataset in datasets:
         f1[dataset], seconds[dataset] = {}, {}
         for system in systems:
             result = read_result(root, dataset, system, quick)
             usable = result is not None and "error" not in result
-            f1[dataset][system] = result.get(key) if usable else None
+            f1[dataset][system] = result.get("macro_f1") if usable else None
             seconds[dataset][system] = (
                 result.get("fit_seconds_per_sample") if usable else None)
     return f1, seconds
@@ -339,8 +342,7 @@ def attempt(function, *args):
 
 # -- command line ----------------------------------------------------------
 
-def summarize(root, quick=False, median=False, paper_text=None,
-              paper_note=None):
+def summarize(root, quick=False, paper_text=None, paper_note=None):
     """The Markdown of the tables. ``paper_note`` is a sentence to print when
     the article's source could not be read."""
     order = dataset_order(root)
@@ -354,16 +356,16 @@ def summarize(root, quick=False, median=False, paper_text=None,
     datasets += [d for d in found if d not in datasets]
     unit = UNIT
     out = ["# Selection heuristics experiments", "",
-           "%s, EvoDAG ensembles of %d members with the %s."
-           % (unit, configs.n_members(quick),
-              "median decision function" if median else "majority vote")]
+           "%s, EvoDAG systems are an `EnsembleClassifier` of %d members "
+           "(the argmax of the median decision function)."
+           % (unit, configs.n_members(quick))]
     if quick:
         out += ["", "These are `--quick` results: tiny parameters, they are "
                 "not results of the article."]
     if paper_note:
         out += ["", paper_note]
     for name, systems in configs.TABLES.items():
-        f1, seconds = collect(root, datasets, systems, quick, median)
+        f1, seconds = collect(root, datasets, systems, quick)
         text, averages = ranked_table(
             TITLES[name], f1, systems, datasets, "%.2f", True, unit)
         out += ["", text]
@@ -390,9 +392,6 @@ def main(argv=None):
         description="Tables of the selection heuristics experiments.")
     parser.add_argument("--quick", action="store_true",
                         help="read the results of --quick runs")
-    parser.add_argument("--median", action="store_true",
-                        help="use the median decision function instead of "
-                             "the majority vote")
     parser.add_argument("--paper-tex", metavar="PATH",
                         help="LaTeX source of the article, to compare with "
                              "its numbers (e.g. ../articulos/ECJ2022/paper.tex)")
@@ -409,7 +408,7 @@ def main(argv=None):
             note = ("The article's source %s could not be read (%s): no "
                     "comparison with the article." % (args.paper_tex,
                                                       type(error).__name__))
-    text = summarize(root, args.quick, args.median, paper_text, note)
+    text = summarize(root, args.quick, paper_text, note)
     if args.output:
         Path(args.output).write_text(text, encoding="utf8")
     else:

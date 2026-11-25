@@ -17,18 +17,23 @@
     python benchmarks/ecj2022/run.py --dataset iris --config agr-rnd --workers 4 --quick
     python benchmarks/ecj2022/run.py --dataset iris --sklearn
 
-A unit is a dataset with a configuration of ``configs.py`` (an ensemble of 30
-EvoDAG models, one per seed ``0 .. 29``, each trained on its own random half
-of the training set) or a dataset with the sixteen scikit-learn classifiers.
-The prepared data are those of ``datasets.py``. Results go to
-``<root>/results[-quick]/<dataset>/<config>/``: ``member-<i>.model.gz`` and
+A unit is a dataset with a configuration of ``configs.py`` (an
+``EnsembleClassifier`` of 30 ``EvoDAGClassifier`` members, the scikit-learn
+interface of EvoDAG: member ``i`` has ``random_state=i`` and is trained on its
+own random half of the training set) or a dataset with the sixteen
+scikit-learn classifiers. The prepared data are those of ``datasets.py``.
+Results go to ``<root>/results[-quick]/<dataset>/<config>/``:
+``member-<i>.model.gz`` (the fitted ``EvoDAGClassifier``, a gzip pickle) and
 ``member-<i>.json`` for each member (the JSON is written last, and its
 presence means the member is done, so an interrupted unit resumes at the
 member that was missing) and, when every member is done, ``result.json``
 (it counts as the finished unit only if it has the number of members that
-was asked for) and ``predictions.npz`` (the labels of the test set, the
-predictions of the majority vote and of the median, and the median decision
-function). The files of the scikit-learn unit are
+was asked for and ``"interface": "sklearn"``) and ``predictions.npz`` (the
+labels of the test set, the predictions of the ensemble and of the majority
+vote of the members, and the median decision function). The prediction of
+the system is ``EnsembleClassifier.predict``, the argmax of the median
+decision function of the members; the majority vote is recorded only
+(``*_vote``). The files of the scikit-learn unit are
 ``<dataset>/sklearn/<Name>.json`` and ``<Name>.npz`` (``y_test`` and ``hy``);
 ``--classifiers`` or ``--classifier-index`` select some of the classifiers.
 Each member is a process of its own (``fork`` when the platform has it); a
@@ -36,7 +41,7 @@ member killed by a signal is recorded in ``member-<i>.error.txt``.
 
 Every fit uses one core (the BLAS and OpenMP thread variables are set to 1
 before NumPy is imported) and no test set is given to ``fit``: the
-predictions are computed afterwards from the stored models.
+predictions are computed afterwards from the stored members.
 """
 import os
 
@@ -66,6 +71,8 @@ import configs  # noqa: E402
 ENV_ROOT = "EVODAG_EXPERIMENTS"
 SKLEARN = configs.SKLEARN
 DEFAULT_SKLEARN_TIMEOUT_HOURS = 24.0
+# value of the ``interface`` field of the ``result.json`` of an EvoDAG unit
+INTERFACE = "sklearn"
 
 
 def resolve_root(root=None, environ=None):
@@ -226,20 +233,26 @@ def member_paths(directory, i):
 
 def fit_member(task):
     """Fit one member and write its files; the argument is a tuple
-    ``(root, dataset, config, quick, i)``. Returns ``(i, error or None)``."""
+    ``(root, dataset, config, quick, i)``. Returns ``(i, error or None)``.
+
+    The member is ``EvoDAGClassifier(random_state=i, params=...)`` fitted on
+    the labels encoded as ``0 .. k - 1``, as ``EnsembleClassifier.fit`` gives
+    them to its members; the configuration goes through ``params`` because a
+    ``time_limit`` of ``None`` there means no limit."""
     root, dataset, config, quick, i = task
     directory = unit_dir(root, dataset, config, quick)
     model_path, json_path, error_path = member_paths(directory, i)
     try:
-        from EvoDAG.model import EvoDAG as SingleEvoDAG
+        from EvoDAG.estimators import EvoDAGClassifier
         X, y, _, _ = load_data(root, dataset)
+        y = np.unique(y, return_inverse=True)[1]
         params = configs.params_for(config, quick)
         t0 = time.perf_counter()
         # no test set: it would double the memory of the population
-        member = SingleEvoDAG(seed=i, **params).fit(X, y)
+        member = EvoDAGClassifier(random_state=i, params=params).fit(X, y)
         seconds = time.perf_counter() - t0
-        model = member.model
-        write_atomic(model_path, gzip.compress(pickle.dumps(model)))
+        model = member.model_
+        write_atomic(model_path, gzip.compress(pickle.dumps(member)))
         info = {"seed": i, "fit_seconds": seconds,
                 "host": socket.gethostname(),
                 "size": int(model.size), "height": int(model.height),
@@ -265,49 +278,76 @@ def done_members(directory, members):
 
 
 def load_members(directory, members):
-    "``(models, infos)`` of the members ``0 .. members - 1``, in that order"
-    models, infos = [], []
+    """``(estimators, infos)`` of the members ``0 .. members - 1``, in that
+    order: the fitted ``EvoDAGClassifier`` and the content of its JSON."""
+    estimators, infos = [], []
     for i in range(members):
         model_path, json_path, _ = member_paths(directory, i)
         with gzip.open(model_path) as fpt:
-            models.append(pickle.load(fpt))
+            estimators.append(pickle.load(fpt))
         with open(json_path) as fpt:
             infos.append(json.load(fpt))
-    return models, infos
+    return estimators, infos
+
+
+def assemble_ensemble(estimators, params, classes=None):
+    """The ``EnsembleClassifier`` of the fitted ``estimators`` (members of
+    ``EvoDAGClassifier(params=params)``, trained on the labels ``0 .. k - 1``),
+    without fitting anything.
+
+    It has the attributes ``fit`` sets (``estimators_``, ``classes_`` and
+    ``n_features_in_``), so that its ``predict`` and ``decision_function`` are
+    those of ``EnsembleClassifier(EvoDAGClassifier(params=params),
+    n_estimators=len(estimators), random_state=0).fit(X, y)``. ``classes``
+    are the labels of ``y`` in sorted order (default ``0 .. k - 1``)."""
+    from EvoDAG.estimators import EnsembleClassifier, EvoDAGClassifier
+    ensemble = EnsembleClassifier(
+        EvoDAGClassifier(params=params), n_estimators=len(estimators),
+        random_state=0)
+    ensemble.estimators_ = list(estimators)
+    ensemble.classes_ = np.asarray(
+        estimators[0].classes_ if classes is None else classes)
+    ensemble.n_features_in_ = estimators[0].n_features_in_
+    return ensemble
+
+
+def majority_vote(ensemble, X):
+    """The class that most members predict, a tie going to the lowest class
+    (the vote of ``EvoDAGE``), as labels of ``ensemble.classes_``."""
+    votes = np.zeros((np.shape(X)[0], len(ensemble.classes_)))
+    rows = np.arange(votes.shape[0])
+    for member in ensemble.estimators_:
+        votes[rows, np.asarray(member.predict(X)).astype(int)] += 1
+    return ensemble.classes_[np.argmax(votes, axis=1)]
 
 
 def build_result(root, dataset, config, quick, members, params):
-    "Assemble the ensemble from the member files and measure it"
-    from EvoDAG.model import Ensemble
+    """Assemble the ``EnsembleClassifier`` from the member files and measure
+    it: the system is its ``predict``; the majority vote is only recorded."""
     directory = unit_dir(root, dataset, config, quick)
     X_train, y_train, X_test, y_test = load_data(root, dataset)
-    models, infos = load_members(directory, members)
-    ensemble = Ensemble(models)
+    estimators, infos = load_members(directory, members)
+    ensemble = assemble_ensemble(estimators, params,
+                                 classes=np.unique(y_train))
     t0 = time.perf_counter()
     hy = np.asarray(ensemble.predict(X_test))
     predict_seconds = time.perf_counter() - t0
     scores = np.asarray(ensemble.decision_function(X_test))
-    hy_median = np.argmax(scores, axis=1)
-    labels = getattr(ensemble, "_labels", None)
-    if labels is not None:
-        hy_median = np.asarray(labels)[hy_median]
+    hy_vote = majority_vote(ensemble, X_test)
     fit_seconds = float(sum(x["fit_seconds"] for x in infos))
     y_test = np.asarray(y_test).astype(np.int64)
-    hy = np.asarray(hy).astype(np.int64)
-    hy_median = np.asarray(hy_median).astype(np.int64)
+    hy = hy.astype(np.int64)
+    hy_vote = np.asarray(hy_vote).astype(np.int64)
     # before result.json: the unit is finished when result.json exists
     write_npz(directory / "predictions.npz", y_test=y_test, hy=hy,
-              hy_median=hy_median,
-              decision_function=scores.astype(np.float32))
-    recall, recall_median = recall_macro(y_test, hy), recall_macro(
-        y_test, hy_median)
+              hy_vote=hy_vote, decision_function=scores.astype(np.float32))
     return {
         "dataset": dataset, "config": config, "quick": bool(quick),
-        "members": members,
+        "interface": INTERFACE, "members": members,
         "macro_f1": macro_f1(y_test, hy),
-        "macro_f1_median": macro_f1(y_test, hy_median),
-        "macro_recall": recall,
-        "macro_recall_median": recall_median,
+        "macro_f1_vote": macro_f1(y_test, hy_vote),
+        "macro_recall": recall_macro(y_test, hy),
+        "macro_recall_vote": recall_macro(y_test, hy_vote),
         "accuracy": accuracy(y_test, hy),
         "fit_seconds": fit_seconds,
         "fit_seconds_per_sample": fit_seconds / len(y_train),
@@ -315,7 +355,7 @@ def build_result(root, dataset, config, quick, members, params):
         "n_train": int(len(y_train)), "n_test": int(len(y_test)),
         "n_classes": int(len(np.unique(np.concatenate([y_train, y_test])))),
         "max_rss_kb": max(x["max_rss_kb"] for x in infos),
-        "params": params, "environment": environment(),
+        "params": params, "environment": environment(sklearn=True),
     }
 
 
@@ -373,11 +413,14 @@ def run_members(tasks, directory, workers, dataset, config, log=print):
 
 
 def result_has_members(path, members):
-    """Whether ``path`` is a ``result.json`` of an ensemble of ``members``
-    members (a missing or unreadable file is not)."""
+    """Whether ``path`` is a ``result.json`` of an ``EnsembleClassifier`` of
+    ``members`` members (a missing or unreadable file is not, nor is one
+    without ``"interface": "sklearn"``)."""
     try:
         with open(path) as fpt:
-            return json.load(fpt).get("members") == members
+            result = json.load(fpt)
+        return (result.get("members") == members
+                and result.get("interface") == INTERFACE)
     except (OSError, ValueError, AttributeError):
         return False
 
@@ -406,8 +449,8 @@ def run_evodag_unit(root, dataset, config, workers=1, members=None,
     result = build_result(root, dataset, config, quick, members,
                           configs.params_for(config, quick))
     write_json(directory / "result.json", result)
-    log("%s %s: macro-F1 %.4f (median %.4f), %.1f s of training"
-        % (dataset, config, result["macro_f1"], result["macro_f1_median"],
+    log("%s %s: macro-F1 %.4f (vote %.4f), %.1f s of training"
+        % (dataset, config, result["macro_f1"], result["macro_f1_vote"],
            result["fit_seconds"]))
     return 0
 
