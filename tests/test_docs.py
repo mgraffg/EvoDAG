@@ -468,6 +468,6 @@ def test_the_experiments_readme_gives_only_the_current_results():
     for phrase in ("results-before-fix", "before the correction",
                    "After the correction"):
         assert phrase not in text, phrase
-    assert "`agr-rnd` 11.0" in text and "`ExtraTrees` 10.2" in text
-    for pvalue in ("1.91e-05", "0.000228", "8.41e-68"):
+    assert "`rnd-rnd` 10.3" in text and "`ExtraTrees` 10.4" in text
+    for pvalue in ("0.0012", "0.000262", "1.59e-68"):
         assert "Friedman p-value " + pvalue in text, pvalue
