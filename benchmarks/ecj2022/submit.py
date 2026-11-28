@@ -22,11 +22,11 @@
 
 The prepared datasets and their manifest come from ``datasets.py``. There is
 one job array per dataset, with one task per pending configuration (a unit of
-``run.py``), plus a one-core job array per dataset with one task per
+``run.py``: an ``EnsembleClassifier`` of ``EvoDAGClassifier`` members), plus a one-core job array per dataset with one task per
 scikit-learn classifier that has no result. The cores and the memory of the
 array follow the size of the dataset (see :func:`member_mb` and
 :func:`resources`). Units that have a result (with the expected number of
-members) are left out, and unfinished ones resume at the member level, so
+members and ``"interface": "sklearn"``) are left out, and unfinished ones resume at the member level, so
 submitting again is always safe. A dataset that still has jobs of this
 campaign in the queue is skipped, and if ``squeue`` fails nothing is
 submitted. The datasets are submitted heaviest first (``n_train`` times the
@@ -115,9 +115,10 @@ def select_datasets(manifest, names):
 
 
 def unit_done(root, dataset, config, quick=False):
-    """Whether ``result.json`` of a unit exists and is the one of an ensemble
-    with the expected number of members (a run with ``--members 2`` is not a
-    finished unit)"""
+    """Whether ``result.json`` of a unit exists and is the one of an
+    ``EnsembleClassifier`` with the expected number of members (a run with
+    ``--members 2`` is not a finished unit, nor is a result without
+    ``"interface": "sklearn"``)"""
     return runner.result_has_members(
         runner.unit_dir(root, dataset, config, quick) / "result.json",
         configs.n_members(quick))

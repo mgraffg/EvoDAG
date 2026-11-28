@@ -33,9 +33,9 @@ def fit(seed=0, **kwargs):
 
 
 def test_defaults():
-    # the classification file has the agreement of the paper, the
+    # the classification file chooses the arguments at random (rnd-rnd), the
     # constructor has no scheme
-    assert RGP.init()._selection == 'agreement'
+    assert RGP.init()._selection == 'random'
     assert RGP()._selection is None
     for engine in (RGP.init(), RGP()):
         assert engine._first_selection == 'random'

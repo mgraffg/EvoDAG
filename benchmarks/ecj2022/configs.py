@@ -13,7 +13,8 @@
 # limitations under the License.
 """The named configurations of the selection heuristics article.
 
-A configuration is a dictionary of keyword arguments of the engine that
+A configuration is a dictionary of keyword arguments of the engine (the
+``params`` of ``EvoDAGClassifier``) that
 differ from the common ones (:data:`COMMON`). Its name is
 ``<parent>-<negative>[--<first>][-all]``: the parent selection (``fit``,
 ``rnd``, ``agr``, ``sim``, ``prs``, ``ads`` or ``nvs``), the negative
@@ -141,8 +142,9 @@ TABLES = {"heuristics": TABLE_HEURISTICS, "schemes": TABLE_SCHEMES,
 
 
 def params_for(config, quick=False):
-    """Keyword arguments of ``EvoDAG.model.EvoDAG`` (without the seed) for a
-    configuration."""
+    """The ``params`` of ``EvoDAGClassifier`` (without the seed, which is its
+    ``random_state``) for a configuration. They go through ``params`` because a
+    ``time_limit`` of ``None`` there means no limit."""
     if config not in CONFIGS:
         raise ValueError("unknown configuration %r; choose among %s"
                          % (config, sorted(CONFIGS)))

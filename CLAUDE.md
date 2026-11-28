@@ -30,9 +30,10 @@ Modules in the order the data flows; each is documented in the developer referen
   `EvoDAG/base.py` (`orthogonal_selection`, `orthogonal_dot_selection`). The engine parameters `selection`,
   `first_selection` and `heuristic_functions` (keys of the classification file; `None`, `"random"` and `"tailored"` in the constructor) select the schemes of the selection article (fitness,
   random, agreement, cosine, Pearson, angle-driven, novelty search) and override the two `orthogonal_*` flags.
-  The classification defaults are the configuration `agr-rnd` of the selection article (`selection` `"agreement"`,
-  `first_selection` `"random"`, `heuristic_functions` `"tailored"`, `negative_selection` false, `fitness_function`
-  `"macro-F1"`); regression uses the tournaments on fitness.
+  The classification defaults are the configuration `rnd-rnd` of the selection experiments, the best ranked with the
+  scikit-learn interface (`selection` `"random"`, `negative_selection` false, `fitness_function` `"macro-F1"`;
+  `first_selection` `"random"` and `heuristic_functions` `"tailored"` stay in the file and only the heuristics read
+  them); regression uses the tournaments on fitness.
 - **`EvoDAG/node.py` and `EvoDAG/naive_bayes.py`.** An individual is a node: `Variable` or a
   `Function` subclass. A node stores the positions of its arguments in the history
   (`population.hist`), its `weight`, `height` and fitness. `hy` holds its values on the training

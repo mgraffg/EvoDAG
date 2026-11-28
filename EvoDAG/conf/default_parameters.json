@@ -59,7 +59,7 @@
     "pr_variable": 0.9,
     "random_generations": 0,
     "seed": 0,
-    "selection": "agreement",
+    "selection": "random",
     "share_inputs": false,
     "time_limit": 3600,
     "tournament_size": 2,

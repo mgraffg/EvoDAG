@@ -1,6 +1,7 @@
 """Tests of the scripts of ``benchmarks/ecj2022/`` that run, submit and
 summarise the experiments. No network and no Slurm: everything is written in
 ``tmp_path`` with ``--root`` pointing there, on a tiny synthetic dataset."""
+import inspect
 import json
 import multiprocessing
 import os
@@ -156,23 +157,25 @@ def test_thread_variables_are_set_to_one():
 
 
 def test_no_test_set_is_given_to_fit(tmp_path, monkeypatch):
-    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    pytest.importorskip("sklearn")
+    from EvoDAG.estimators import EvoDAGClassifier
     root = make_root(tmp_path)
     calls = []
-    original = SingleEvoDAG.fit
+    original = EvoDAGClassifier.fit
 
     def fit(self, *args, **kwargs):
         calls.append((args, kwargs))
         return original(self, *args, **kwargs)
-    monkeypatch.setattr(SingleEvoDAG, "fit", fit)
+    monkeypatch.setattr(EvoDAGClassifier, "fit", fit)
     runner.unit_dir(root, "toy", "agr-rnd", True).mkdir(parents=True)
     assert runner.fit_member((str(root), "toy", "agr-rnd", True, 0)) == (0, None)
     (args, kwargs), = calls
     assert len(args) == 2 and not kwargs
 
 
-def test_quick_unit_resumes_and_matches_evodage(tmp_path):
-    from EvoDAG import EvoDAGE
+def test_quick_unit_resumes_and_is_an_ensemble_classifier(tmp_path):
+    pytest.importorskip("sklearn")
+    from EvoDAG.estimators import EnsembleClassifier, EvoDAGClassifier
     root = make_root(tmp_path)
     status = runner.run_evodag_unit(root, "toy", "agr-rnd", workers=2,
                                     quick=True, log=lambda *a: None)
@@ -184,26 +187,31 @@ def test_quick_unit_resumes_and_matches_evodage(tmp_path):
         info = json.loads((directory / ("member-%d.json" % i)).read_text())
         assert info["seed"] == i and info["fit_seconds"] > 0
         assert info["max_rss_kb"] > 0 and info["size"] > 0
+        assert "height" in info and "fitness_vs" in info
     result = json.loads((directory / "result.json").read_text())
     assert result["quick"] is True and result["members"] == 3
+    assert result["interface"] == "sklearn"
     assert result["n_train"] == 84 and result["n_test"] == 36
     assert result["n_classes"] == 3
     assert result["fit_seconds_per_sample"] == pytest.approx(
         result["fit_seconds"] / 84)
-    for key in ("macro_f1", "macro_f1_median", "accuracy", "predict_seconds",
+    for key in ("macro_f1", "macro_f1_vote", "macro_recall",
+                "macro_recall_vote", "accuracy", "predict_seconds",
                 "max_rss_kb", "params", "environment"):
         assert key in result
+    assert "macro_f1_median" not in result
+    assert "macro_recall_median" not in result
     assert set(result["environment"]) >= {"evodag", "numpy", "python",
-                                          "host", "git_commit"}
-    # the ensemble of the files predicts what EvoDAGE predicts
+                                          "host", "git_commit",
+                                          "scikit-learn"}
+    # the members are fitted EvoDAGClassifier
+    estimators, _ = runner.load_members(directory, 3)
+    assert all(isinstance(e, EvoDAGClassifier) for e in estimators)
+    assert [e.random_state for e in estimators] == [0, 1, 2]
     X, y, Xt, yt = runner.load_data(root, "toy")
-    params = configs.params_for("agr-rnd", quick=True)
-    expected = EvoDAGE(n_estimators=3, seed=0, **params).fit(X, y).predict(Xt)
-    models, _ = runner.load_members(directory, 3)
-    from EvoDAG.model import Ensemble
-    got = Ensemble(models).predict(Xt)
-    assert got.tolist() == np.asarray(expected).tolist()
-    assert set(np.unique(got)) <= set(np.unique(y))
+    expected = EnsembleClassifier(
+        EvoDAGClassifier(params=configs.params_for("agr-rnd", quick=True)),
+        n_estimators=3, random_state=0).fit(X, y).predict(Xt)
     assert result["macro_f1"] == runner.macro_f1(yt, expected)
     # a second run does nothing
     stamps = {p.name: p.stat().st_mtime_ns for p in directory.iterdir()}
@@ -222,7 +230,97 @@ def test_quick_unit_resumes_and_matches_evodage(tmp_path):
     assert after["member-1.json"] != stamps.get("member-1.json")
     again = json.loads((directory / "result.json").read_text())
     assert again["macro_f1"] == result["macro_f1"]
-    assert again["macro_f1_median"] == result["macro_f1_median"]
+    assert again["macro_f1_vote"] == result["macro_f1_vote"]
+
+
+def make_binary_root(tmp_path, n=100, n_train=70):
+    "A prepared dataset of two classes, called ``bin``"
+    rng = np.random.RandomState(1)
+    y = rng.randint(0, 2, n)
+    X = rng.randn(n, 3)
+    X[:, 0] += 1.5 * y
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    np.savez(data / "bin.npz", X_train=X[:n_train], X_test=X[n_train:],
+             y_train=y[:n_train].astype(np.int64),
+             y_test=y[n_train:].astype(np.int64),
+             classes=np.array(["a", "b"]))
+    return tmp_path
+
+
+@pytest.mark.parametrize("dataset", ["toy", "bin"])
+def test_the_assembled_ensemble_is_the_fitted_one(tmp_path, dataset):
+    pytest.importorskip("sklearn")
+    from EvoDAG.estimators import EnsembleClassifier, EvoDAGClassifier
+    root = make_root(tmp_path)
+    make_binary_root(tmp_path)
+    assert runner.run_evodag_unit(root, dataset, "agr-rnd", workers=3,
+                                  quick=True, log=lambda *a: None) == 0
+    directory = runner.unit_dir(root, dataset, "agr-rnd", quick=True)
+    params = configs.params_for("agr-rnd", quick=True)
+    X, y, Xt, yt = runner.load_data(root, dataset)
+    fitted = EnsembleClassifier(
+        EvoDAGClassifier(params=params), n_estimators=3,
+        random_state=0).fit(X, y)
+    estimators, _ = runner.load_members(directory, 3)
+    assembled = runner.assemble_ensemble(estimators, params)
+    assert assembled.get_params()["n_estimators"] == 3
+    assert assembled.classes_.tolist() == fitted.classes_.tolist()
+    assert assembled.predict(Xt).tolist() == fitted.predict(Xt).tolist()
+    assert np.array_equal(assembled.decision_function(Xt),
+                          fitted.decision_function(Xt))
+    assert (assembled.decision_function(Xt).ndim
+            == (1 if dataset == "bin" else 2))
+    # the result is the macro-F1 of that predict, on the test set
+    result = json.loads((directory / "result.json").read_text())
+    assert result["macro_f1"] == runner.macro_f1(yt, fitted.predict(Xt))
+    assert result["accuracy"] == runner.accuracy(yt, fitted.predict(Xt))
+    with np.load(directory / "predictions.npz") as stored:
+        assert stored["hy"].tolist() == fitted.predict(Xt).tolist()
+        assert np.array_equal(
+            stored["decision_function"],
+            fitted.decision_function(Xt).astype(np.float32))
+        hy_vote = stored["hy_vote"]
+    # the vote is recorded: the class that most members predict
+    votes = np.array([m.predict(Xt) for m in estimators])
+    for column, voted in zip(votes.T, hy_vote):
+        counts = np.bincount(column, minlength=len(fitted.classes_))
+        assert voted == np.argmax(counts)
+    assert result["macro_f1_vote"] == runner.macro_f1(yt, hy_vote)
+
+
+def test_a_member_predicts_what_the_native_class_predicts(tmp_path):
+    pytest.importorskip("sklearn")
+    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    root = make_root(tmp_path)
+    assert runner.run_evodag_unit(root, "toy", "agr-fit", workers=3,
+                                  quick=True, log=lambda *a: None) == 0
+    directory = runner.unit_dir(root, "toy", "agr-fit", quick=True)
+    X, y, Xt, _ = runner.load_data(root, "toy")
+    params = configs.params_for("agr-fit", quick=True)
+    estimators, _ = runner.load_members(directory, 3)
+    for i, member in enumerate(estimators):
+        native = SingleEvoDAG(seed=i, **params).fit(X, y)
+        assert (np.asarray(member.predict(Xt)).tolist()
+                == np.asarray(native.predict(Xt)).tolist())
+
+
+def test_the_labels_are_encoded_as_the_ensemble_does(tmp_path):
+    "A training set without a class: the members see 0 .. k - 1"
+    pytest.importorskip("sklearn")
+    root = make_root(tmp_path)
+    X, y, Xt, yt = runner.load_data(root, "toy")
+    keep = y != 1
+    np.savez(tmp_path / "data" / "gap.npz", X_train=X[keep], y_train=y[keep],
+             X_test=Xt, y_test=yt)
+    assert runner.run_evodag_unit(root, "gap", "fit-fit", quick=True,
+                                  workers=3, log=lambda *a: None) == 0
+    directory = runner.unit_dir(root, "gap", "fit-fit", quick=True)
+    estimators, _ = runner.load_members(directory, 3)
+    assert estimators[0].classes_.tolist() == [0, 1]
+    with np.load(directory / "predictions.npz") as stored:
+        assert set(np.unique(stored["hy"])) <= {0, 2}
+        assert set(np.unique(stored["hy_vote"])) <= {0, 2}
 
 
 def test_task_file_picks_the_configuration(tmp_path, monkeypatch):
@@ -243,15 +341,16 @@ def test_task_file_picks_the_configuration(tmp_path, monkeypatch):
 
 
 def test_a_failing_member_leaves_an_error_file(tmp_path, monkeypatch):
-    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    pytest.importorskip("sklearn")
+    from EvoDAG.estimators import EvoDAGClassifier
     root = make_root(tmp_path)
-    original = SingleEvoDAG.fit
+    original = EvoDAGClassifier.fit
 
     def fit(self, *args, **kwargs):
-        if self._m._seed == 1:
+        if self.random_state == 1:
             raise RuntimeError("boom")
         return original(self, *args, **kwargs)
-    monkeypatch.setattr(SingleEvoDAG, "fit", fit)
+    monkeypatch.setattr(EvoDAGClassifier, "fit", fit)
     status = runner.main(["--dataset", "toy", "--config", "fit-fit",
                           "--quick", "--root", str(root), "--workers", "2"])
     assert status == 1
@@ -262,7 +361,7 @@ def test_a_failing_member_leaves_an_error_file(tmp_path, monkeypatch):
     assert not (directory / "member-1.json").exists()
     assert not (directory / "result.json").exists()
     # the unit resumes: the member is fitted next time and the error is gone
-    monkeypatch.setattr(SingleEvoDAG, "fit", original)
+    monkeypatch.setattr(EvoDAGClassifier, "fit", original)
     assert runner.main(["--dataset", "toy", "--config", "fit-fit", "--quick",
                         "--root", str(root)]) == 0
     assert not (directory / "member-1.error.txt").exists()
@@ -282,15 +381,16 @@ def run_with_timeout(function, seconds=120):
 
 def test_a_member_killed_by_a_signal_is_a_failure_not_a_hang(
         tmp_path, monkeypatch):
-    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    pytest.importorskip("sklearn")
+    from EvoDAG.estimators import EvoDAGClassifier
     root = make_root(tmp_path)
-    original = SingleEvoDAG.fit
+    original = EvoDAGClassifier.fit
 
     def fit(self, *args, **kwargs):
-        if self._m._seed == 1:
+        if self.random_state == 1:
             os.kill(os.getpid(), signal.SIGKILL)  # like the OOM killer
         return original(self, *args, **kwargs)
-    monkeypatch.setattr(SingleEvoDAG, "fit", fit)
+    monkeypatch.setattr(EvoDAGClassifier, "fit", fit)
     messages = []
     status = run_with_timeout(lambda: runner.run_evodag_unit(
         root, "toy", "fit-fit", workers=2, members=3, quick=True,
@@ -310,7 +410,7 @@ def test_a_member_killed_by_a_signal_is_a_failure_not_a_hang(
         log=lambda *a: None))
     assert status == 1 and (directory / "member-0.json").exists()
     # the unit resumes
-    monkeypatch.setattr(SingleEvoDAG, "fit", original)
+    monkeypatch.setattr(EvoDAGClassifier, "fit", original)
     assert run_with_timeout(lambda: runner.run_evodag_unit(
         root, "toy", "fit-fit", workers=2, quick=True,
         log=lambda *a: None)) == 0
@@ -319,28 +419,31 @@ def test_a_member_killed_by_a_signal_is_a_failure_not_a_hang(
 
 
 def test_predictions_and_provenance_are_stored(tmp_path):
+    pytest.importorskip("sklearn")
     root = make_root(tmp_path)
     assert runner.run_evodag_unit(root, "toy", "fit-fit", workers=2,
                                   quick=True, log=lambda *a: None) == 0
     directory = tmp_path / "results-quick" / "toy" / "fit-fit"
     result = json.loads((directory / "result.json").read_text())
     with np.load(directory / "predictions.npz") as stored:
-        assert set(stored.files) == {"y_test", "hy", "hy_median",
+        assert set(stored.files) == {"y_test", "hy", "hy_vote",
                                      "decision_function"}
         assert stored["y_test"].dtype == np.int64
         assert stored["hy"].dtype == np.int64
-        assert stored["hy_median"].dtype == np.int64
+        assert stored["hy_vote"].dtype == np.int64
         assert stored["decision_function"].dtype == np.float32
         assert stored["y_test"].shape == stored["hy"].shape == (36,)
-        assert stored["hy_median"].shape == (36,)
+        assert stored["hy_vote"].shape == (36,)
         assert stored["decision_function"].shape == (36, 3)
-        y, hy, hy_median = (stored["y_test"], stored["hy"],
-                            stored["hy_median"])
+        y, hy, hy_vote = (stored["y_test"], stored["hy"],
+                          stored["hy_vote"])
     assert result["macro_recall"] == pytest.approx(runner.recall_macro(y, hy))
-    assert result["macro_recall_median"] == pytest.approx(
-        runner.recall_macro(y, hy_median))
-    assert "ber" not in result and "ber_median" not in result
+    assert result["macro_recall_vote"] == pytest.approx(
+        runner.recall_macro(y, hy_vote))
+    assert "ber" not in result and "ber_vote" not in result
     assert result["macro_f1"] == pytest.approx(runner.macro_f1(y, hy))
+    assert result["macro_f1_vote"] == pytest.approx(
+        runner.macro_f1(y, hy_vote))
     assert not list(directory.glob("*.tmp"))
     # provenance
     assert result["environment"]["host"]
@@ -367,6 +470,7 @@ def test_git_dirty(monkeypatch):
 
 
 def test_a_result_with_fewer_members_is_not_the_finished_unit(tmp_path):
+    pytest.importorskip("sklearn")
     root = make_root(tmp_path)
     directory = tmp_path / "results-quick" / "toy" / "fit-fit"
     assert runner.main(["--dataset", "toy", "--config", "fit-fit", "--quick",
@@ -389,6 +493,33 @@ def test_a_result_with_fewer_members_is_not_the_finished_unit(tmp_path):
     assert submit.unit_done(root, "toy", "fit-fit", quick=True)
     assert summary.read_result(root, "toy", "fit-fit", quick=True)["members"] \
         == 3
+
+
+def test_a_result_of_the_native_classes_is_not_the_finished_unit(
+        tmp_path, capsys):
+    pytest.importorskip("sklearn")
+    root = make_root(tmp_path)
+    directory = runner.unit_dir(root, "toy", "fit-fit", quick=True)
+    directory.mkdir(parents=True)
+    path = directory / "result.json"
+    old = {"members": 3, "macro_f1": 0.5, "macro_f1_median": 0.4,
+           "fit_seconds_per_sample": 0.1}
+    path.write_text(json.dumps(old))
+    assert not runner.result_has_members(path, 3)
+    assert not submit.unit_done(root, "toy", "fit-fit", quick=True)
+    assert summary.read_result(root, "toy", "fit-fit", quick=True) is None
+    assert submit.unit_state(root, "toy", "fit-fit", 3, quick=True)[0] is False
+    path.write_text(json.dumps({**old, "interface": "native"}))
+    assert not runner.result_has_members(path, 3)
+    path.write_text(json.dumps({**old, "interface": "sklearn"}))
+    assert runner.result_has_members(path, 3)
+    assert submit.unit_done(root, "toy", "fit-fit", quick=True)
+    assert summary.read_result(root, "toy", "fit-fit", quick=True)
+    # run.py does not take the old result for a finished unit
+    path.write_text(json.dumps(old))
+    assert runner.main(["--dataset", "toy", "--config", "fit-fit", "--quick",
+                        "--root", str(root)]) == 0
+    assert json.loads(path.read_text())["interface"] == "sklearn"
 
 
 def test_a_missing_dataset_is_an_error(tmp_path):
@@ -521,7 +652,8 @@ def snapshot(path):
 
 def done_result(directory, members=30):
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "result.json").write_text(json.dumps({"members": members}))
+    (directory / "result.json").write_text(json.dumps(
+        {"members": members, "interface": runner.INTERFACE}))
 
 
 def test_dry_run_prints_the_commands_and_submits_nothing(
@@ -842,8 +974,9 @@ def write_result(root, dataset, system, f1=None, seconds=None, error=None,
     if error:
         content = {"error": error}
     else:
-        content = {"macro_f1": f1, "macro_f1_median": f1 - 0.1,
+        content = {"macro_f1": f1, "macro_f1_vote": f1 - 0.1,
                    "fit_seconds_per_sample": seconds,
+                   "interface": runner.INTERFACE,
                    "members": members or configs.n_members()}
         if system not in configs.CONFIGS:
             del content["members"]
@@ -936,17 +1069,21 @@ def test_summary_ignores_a_result_with_the_wrong_number_of_members(tmp_path):
     assert f1 == {"toy": {"agr-rnd": None, "fit-fit": 0.7}}
 
 
-def test_summary_median_and_empty(tmp_path):
+def test_summary_reads_one_measure_and_handles_no_results(tmp_path):
     assert "No results" in summary.summarize(tmp_path)
     root = make_root(tmp_path)
     write_result(root, "toy", "agr-rnd", f1=0.8, seconds=1.0)
     f1, _ = summary.collect(root, ["toy"], ["agr-rnd", "fit-fit"])
     assert f1 == {"toy": {"agr-rnd": 0.8, "fit-fit": None}}
-    f1, _ = summary.collect(root, ["toy"], ["agr-rnd"], median=True)
-    assert f1["toy"]["agr-rnd"] == pytest.approx(0.7)
     out = tmp_path / "out.md"
     assert summary.main(["--root", str(root), "--output", str(out)]) == 0
-    assert "Selection schemes" in out.read_text()
+    text = out.read_text()
+    assert "Selection schemes" in text
+    assert "EnsembleClassifier" in text and "majority" not in text
+    with pytest.raises(SystemExit):
+        summary.main(["--root", str(root), "--median"])
+    assert "median" not in inspect.signature(summary.collect).parameters
+    assert "median" not in inspect.signature(summary.summarize).parameters
 
 
 PAPER = r"""

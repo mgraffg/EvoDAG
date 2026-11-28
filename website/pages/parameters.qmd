@@ -15,7 +15,7 @@ The default configuration is what you get from `EvoDAGClassifier()` and `Ensembl
 | Stopping | `early_stopping_rounds` 4000; `time_limit` 3600 seconds for one model, none for an ensemble |
 | Validation split | `tr_fraction` 0.5 |
 | Fitness | `fitness_function` `"macro-F1"` (the macro-averaged F1 score) |
-| Selection of the arguments | the agreement heuristic (see [Selection](selection.qmd); `selection` `"agreement"`, `first_selection` `"random"`, `heuristic_functions` `"tailored"`): for `Add`, `NaiveBayes`, `NaiveBayesMN` and `Centroid` the first argument is drawn at random and each other argument is, among `tournament_size` (2) individuals drawn at random, the one whose predicted labels agree least with the first; the arguments of the other functions are drawn at random |
+| Selection of the arguments | at random, with no heuristic (see [Selection](selection.qmd); `selection` `"random"`): every argument of every function is an individual drawn uniformly at random from the population. The keys `first_selection` `"random"` and `heuristic_functions` `"tailored"` are in the file but only the heuristics (`"agreement"`, `"cosine"`, `"pearson"`, `"angle"`) read them |
 | Selection of the individual that leaves | random (`negative_selection` false) |
 | Ensemble (`EnsembleClassifier`, `EvoDAGE`) | `n_estimators` 30, seeds 0 to 29 |
 
@@ -23,7 +23,7 @@ Regression has its own file with a different function set (no `NaiveBayes`, `Nai
 
 ### Where they come from
 
-The default parameters, the number of arguments of each function included, were found by a random search over the parameter space on a benchmark of classification problems (several sentiment analysis problems and problems from the UCI repository), keeping the consensus of the parameters that obtained the best performance (see [Citing](citing.qmd)). The selection is the agreement with a random first argument for `Add`, `NaiveBayes`, `NaiveBayesMN` and `Centroid`, random arguments for the other functions, a random choice of the individual that leaves, and macro-F1 as fitness. The [Performance](performance.qmd) page calls this configuration `agr-rnd` and compares it with the others.
+The default parameters, the number of arguments of each function included, were found by a random search over the parameter space on a benchmark of classification problems (several sentiment analysis problems and problems from the UCI repository), keeping the consensus of the parameters that obtained the best performance (see [Citing](citing.qmd)). The selection of the arguments (random), the selection of the individual that leaves (random) and the fitness (macro-F1) are those of the configuration of the selection experiments with the lowest average rank when the 30 models of an `EnsembleClassifier` are combined; the [Performance](performance.qmd) page calls this configuration `rnd-rnd` and compares it with the other 20.
 
 ### The parameters of the scikit-learn classes
 
@@ -58,7 +58,7 @@ There are two sets of default values and they differ.
 | `popsize` | 4000 | 10000 |
 | `early_stopping_rounds` | 4000 | -1 (the population size) |
 | `function_set` | the 14 functions of the table above | all the functions of `EvoDAG.node` |
-| `selection` | `"agreement"` | `None` |
+| `selection` | `"random"` | `None` |
 | `negative_selection` | false | true |
 | `unique_individuals` | false | true |
 | `pr_variable` | 0.9 | 0.33 |
@@ -116,7 +116,7 @@ the regression configuration they are 0.
 | `seed` | 0 | seed of the pseudo-random numbers; the members of an ensemble use `seed`, `seed + 1`, and so on |
 | `tournament_size` | 2 | individuals drawn in each tournament, both when selecting arguments and when selecting the one that leaves |
 | `random_generations` | 0 | number of generations in which arguments are drawn uniformly instead of by tournament on fitness. It has no effect with the default selection, which does not use a tournament on fitness for the arguments. |
-| `selection` | `"agreement"` (not set in regression) | the scheme that chooses the arguments of an offspring: `"fitness"`, `"random"`, `"agreement"`, `"cosine"`, `"pearson"`, `"angle"` or `"novelty"` (see [Selection](selection.qmd)); `None` keeps the behaviour of `orthogonal_selection` and `orthogonal_dot_selection`, which `selection` overrides when it is given. The regression file does not have the key, and then the arguments are chosen by the tournament on fitness. |
+| `selection` | `"random"` (not set in regression) | the scheme that chooses the arguments of an offspring: `"fitness"`, `"random"`, `"agreement"`, `"cosine"`, `"pearson"`, `"angle"` or `"novelty"` (see [Selection](selection.qmd)); `None` keeps the behaviour of `orthogonal_selection` and `orthogonal_dot_selection`, which `selection` overrides when it is given. The regression file does not have the key, and then the arguments are chosen by the tournament on fitness. |
 | `first_selection` | `"random"` (not set in regression) | how the reference individual of the heuristics `"agreement"`, `"cosine"`, `"pearson"` and `"angle"` is chosen: `"random"` or `"fitness"` |
 | `heuristic_functions` | `"tailored"` (not set in regression) | `"tailored"` applies the heuristic only to `Add`, `NaiveBayes`, `NaiveBayesMN` and `Centroid`; `"all"` to every function with more than one argument |
 | `negative_selection` | false (true in regression) | when true the individual that an offspring replaces is the worst of a tournament of `tournament_size`; when false it is chosen at random |
@@ -182,10 +182,10 @@ These are not in the default configuration files, but they are accepted by the c
 | `unique_individuals`, `function_selection`, `all_inputs`, `use_all_vars_input_functions` | true, false |
 | `random_generations` | 0, 1 |
 | `input_functions` | four lists: all three of `NaiveBayes`, `NaiveBayesMN` and `MultipleVariables`, and each of those alone |
-| `selection` | `"agreement"` |
+| `selection` | `"random"` |
 | `first_selection` | `"random"` |
 | `heuristic_functions` | `"tailored"` |
 | `negative_selection` | false |
 | `classifier`, `finite`, `fitness_function`, `fs_tournament_size`, `generations`, `min_density`, `multiple_outputs`, `pr_variable`, `share_inputs`, `time_limit`, `tournament_size`, `tr_fraction` | one fixed value |
 
-In a search for regression (`EvoDAG-params -R`) the four selection parameters (`selection`, `first_selection`, `heuristic_functions` and `negative_selection`) are left out, since agreement with random negative selection is the default of classification only, and the regression search keeps sampling with the constructor's values for them. Combinations that make no sense are skipped: a `Generational` population needs `early_stopping_rounds` at least equal to `popsize`, and `early_stopping_rounds` cannot exceed the number of training examples. Each sampled configuration is trained three times, with seeds 0, 1 and 2, and the configurations are ranked by the median validation fitness of the three runs. See [Command line](cli.qmd) for the options of `EvoDAG-params`, and use `--parameters-values` to search a space of your own.
+In a search for regression (`EvoDAG-params -R`) the four selection parameters (`selection`, `first_selection`, `heuristic_functions` and `negative_selection`) are left out, since random selection with random negative selection is the default of classification only, and the regression search keeps sampling with the constructor's values for them. Combinations that make no sense are skipped: a `Generational` population needs `early_stopping_rounds` at least equal to `popsize`, and `early_stopping_rounds` cannot exceed the number of training examples. Each sampled configuration is trained three times, with seeds 0, 1 and 2, and the configurations are ranked by the median validation fitness of the three runs. See [Command line](cli.qmd) for the options of `EvoDAG-params`, and use `--parameters-values` to search a space of your own.

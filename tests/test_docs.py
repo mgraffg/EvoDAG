@@ -427,12 +427,13 @@ def test_performance_page_has_the_results_of_the_selection_experiments():
     for name in CLASSIFIERS:
         assert "`%s`" % name in page, name
     # the rows of the tables of average ranks
-    for row in (r"`agr-rnd`\|EvoDAG\|11\.0",
-                r"`ExtraTrees`\|scikit-learn\|10\.2",
-                r"`agr-rnd`\|5\.6", r"`agr-fit`\|4\.9", r"`agr-fit`\|4\.6",
-                r"`fit-fit`\|7\.3"):
+    for row in (r"`rnd-rnd`\|EvoDAG\|10\.3",
+                r"`ExtraTrees`\|scikit-learn\|10\.4",
+                r"`agr-rnd`\|EvoDAG\|11\.5",
+                r"`rnd-rnd`\|4\.9", r"`agr-rnd`\|5\.6", r"`rnd-rnd`\|4\.8",
+                r"`fit-fit`\|6\.6"):
         assert re.search(r"^\|%s\|$" % row, page, flags=re.MULTILINE), row
-    for pvalue in ("1.91e-05", "0.000228", "8.41e-68", "3.56e-195"):
+    for pvalue in ("0.0012", "0.000262", "1.59e-68", "4.57e-195"):
         assert "p = " + pvalue in page, pvalue
     # the macro-F1 table and the table of time have the 37 systems
     assert len(EVODAG_SYSTEMS) == 21 and len(set(EVODAG_SYSTEMS)) == 21
@@ -445,7 +446,10 @@ def test_performance_page_has_the_results_of_the_selection_experiments():
                           page, flags=re.MULTILINE)
         assert len(rows) >= 2, name
     # honest about where the default stands, and no result of old versions
-    assert "fifth" in page and "fourth" in page
+    assert "`rnd-rnd`, is **first** of the 37" in page
+    assert "**rnd-rnd (default)**" in page
+    # no majority vote and no native ensemble on the user site
+    assert "majority" not in page and "EvoDAGE" not in page
     assert "0.10." not in page and "PSMS" not in page
 
 
@@ -468,6 +472,6 @@ def test_the_experiments_readme_gives_only_the_current_results():
     for phrase in ("results-before-fix", "before the correction",
                    "After the correction"):
         assert phrase not in text, phrase
-    assert "`agr-rnd` 11.0" in text and "`ExtraTrees` 10.2" in text
-    for pvalue in ("1.91e-05", "0.000228", "8.41e-68"):
+    assert "`rnd-rnd` 10.3" in text and "`ExtraTrees` 10.4" in text
+    for pvalue in ("0.0012", "0.000262", "1.59e-68"):
         assert "Friedman p-value " + pvalue in text, pvalue
