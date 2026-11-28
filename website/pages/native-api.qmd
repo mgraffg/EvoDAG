@@ -111,7 +111,7 @@ print("validation fitness:", model.fitness_vs)
 
 ## Regression
 
-Pass `classifier=False`. The defaults for regression come from a different file, `default_parameters_r.json`, and `predict` returns the real values. That file has the ordinary selections (a tournament on fitness for the arguments and a negative tournament for the individual that leaves), not the agreement selection that is the default of classification.
+Pass `classifier=False`. The defaults for regression come from a different file, `default_parameters_r.json`, and `predict` returns the real values. That file has the ordinary selections (a tournament on fitness for the arguments and a negative tournament for the individual that leaves), not the random selection that is the default of classification.
 
 ```python
 yr = 2 * X[:, 0] + X[:, 1] ** 2 + 0.1 * rng.randn(200)

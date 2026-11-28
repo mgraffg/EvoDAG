@@ -11,10 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""The defaults of classification are the configuration ``agr-rnd`` of the
-selection paper: agreement for the parents with a random reference, applied
-to the functions it was designed for, a random choice of the individual that
-leaves and macro-F1 as fitness. Regression and the engine's own keyword
+"""The defaults of classification are the configuration ``rnd-rnd`` of the
+selection experiments, the best ranked with the scikit-learn interface: the
+parents and the individual that leaves are chosen at random (no heuristic)
+and macro-F1 is the fitness. The keys of the heuristics that the file keeps
+(``first_selection`` and ``heuristic_functions``) are not read while
+``selection`` is ``"random"``. Regression and the engine's own keyword
 defaults keep the tournaments on fitness."""
 import json
 import sys
@@ -27,14 +29,20 @@ from EvoDAG import EvoDAG, RGP
 from EvoDAG.model import EvoDAG as SingleModel, EvoDAGE
 
 CONF = Path(__file__).resolve().parents[1] / "EvoDAG" / "conf"
-# the keys of the classification file that make it ``agr-rnd``
-AGR_RND = dict(selection="agreement", first_selection="random",
-               heuristic_functions="tailored", negative_selection=False,
+# the keys of the classification file that make it ``rnd-rnd`` (the keys
+# of ``CONFIGS["rnd-rnd"]`` and those of the experiments that every
+# configuration shares)
+RND_RND = dict(selection="random", negative_selection=False,
                fitness_function="macro-F1", random_generations=0)
+# the keys of the heuristics that the file keeps; ``selection="random"``
+# does not read them
+HEURISTIC_KEYS = dict(first_selection="random",
+                      heuristic_functions="tailored")
+FILE_KEYS = {**RND_RND, **HEURISTIC_KEYS}
 SELECTION_KEYS = ("selection", "first_selection", "heuristic_functions",
                   "orthogonal_selection", "negative_selection")
 # (selection, negative_selection) of an engine
-PAPER = ("agreement", False)
+DEFAULT = ("random", False)
 CLASSIC = (None, True)
 
 
@@ -71,7 +79,7 @@ def constructed(monkeypatch):
 
 def test_default_files():
     classification = load("default_parameters.json")
-    for key, value in AGR_RND.items():
+    for key, value in FILE_KEYS.items():
         assert classification[key] == value, key
     assert "orthogonal_selection" not in classification
     regression = load("default_parameters_r.json")
@@ -81,13 +89,13 @@ def test_default_files():
     space = load("parameter_values.json")
     for key in ("selection", "first_selection", "heuristic_functions",
                 "negative_selection", "fitness_function"):
-        assert space[key] == [AGR_RND[key]], key
+        assert space[key] == [FILE_KEYS[key]], key
     assert "orthogonal_selection" not in space
 
 
-def test_init_reads_every_key_of_agr_rnd():
+def test_init_reads_every_key_of_rnd_rnd():
     engine = RGP.init()
-    assert engine._selection == "agreement"
+    assert engine._selection == "random"
     assert engine._first_selection == "random"
     assert engine._heuristic_functions == "tailored"
     assert engine._negative_selection is False
@@ -96,21 +104,34 @@ def test_init_reads_every_key_of_agr_rnd():
     assert engine._orthogonal_selection is False
 
 
-def test_the_defaults_fit_like_agr_rnd_written_out():
+def test_the_defaults_fit_like_rnd_rnd_written_out():
     X, y = problem(120)
     kw = dict(popsize=30, early_stopping_rounds=30, time_limit=None, seed=0)
     a = SingleModel(**kw).fit(X, y).decision_function(X)
-    b = SingleModel(**kw, **AGR_RND).fit(X, y).decision_function(X)
+    b = SingleModel(**kw, **RND_RND).fit(X, y).decision_function(X)
     assert np.array_equal(np.array(a), np.array(b))
+    # the heuristic keys of the file are not read with selection="random"
+    c = SingleModel(**kw, first_selection="fitness",
+                    heuristic_functions="all").fit(X, y).decision_function(X)
+    assert np.array_equal(np.array(a), np.array(c))
+
+
+def test_agr_rnd_is_asked_for_explicitly():
+    engine = RGP.init(selection="agreement")
+    assert selection(engine) == ("agreement", False)
+    assert engine._first_selection == "random"
+    assert engine._heuristic_functions == "tailored"
+    assert selection(SingleModel(selection="agreement")._m) == (
+        "agreement", False)
 
 
 def test_init_classifier_and_regressor():
-    assert selection(RGP.init()) == PAPER
+    assert selection(RGP.init()) == DEFAULT
     assert selection(RGP.init(classifier=False)) == CLASSIC
 
 
 def test_single_model_classifier_and_regressor():
-    assert selection(SingleModel()._m) == PAPER
+    assert selection(SingleModel()._m) == DEFAULT
     assert selection(SingleModel(classifier=False)._m) == CLASSIC
 
 
@@ -130,9 +151,9 @@ def test_keywords_override_the_file():
     # ``selection=None`` gives the legacy booleans back
     engine = RGP.init(selection=None, orthogonal_selection=True)
     assert engine._selection is None and engine._orthogonal_selection is True
-    engine = RGP.init(classifier=False, selection="agreement",
+    engine = RGP.init(classifier=False, selection="random",
                       negative_selection=False)
-    assert selection(engine) == PAPER
+    assert selection(engine) == DEFAULT
 
 
 def test_a_parameters_file_replaces_the_defaults(tmp_path):
@@ -146,7 +167,7 @@ def test_a_parameters_file_replaces_the_defaults(tmp_path):
 def test_ensemble_members_use_the_defaults(constructed):
     X, y = problem()
     EvoDAGE(n_estimators=2, popsize=20, early_stopping_rounds=20).fit(X, y)
-    assert constructed == [PAPER] * 2
+    assert constructed == [DEFAULT] * 2
     del constructed[:]
     EvoDAGE(n_estimators=2, popsize=20, early_stopping_rounds=20,
             selection="fitness", negative_selection=True).fit(X, y)
@@ -166,7 +187,7 @@ def write_csv(path, X, y):
             fpt.write(",".join(map(str, x.tolist() + [v])) + "\n")
 
 
-@pytest.mark.parametrize("task, expected", [("-C", PAPER), ("-R", CLASSIC)])
+@pytest.mark.parametrize("task, expected", [("-C", DEFAULT), ("-R", CLASSIC)])
 def test_command_line_train(task, expected, tmp_path, monkeypatch,
                             constructed):
     from EvoDAG.command_line import train
@@ -201,4 +222,4 @@ def test_parameter_search_samples(task, present, tmp_path, monkeypatch):
                     "negative_selection"):
             assert (key in configuration) is present, key
             if present:
-                assert configuration[key] == AGR_RND[key], key
+                assert configuration[key] == FILE_KEYS[key], key

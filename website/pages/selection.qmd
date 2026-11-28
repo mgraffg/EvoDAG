@@ -2,7 +2,7 @@
 title: "Selection heuristics"
 ---
 
-When EvoDAG builds an offspring it has to choose the individuals that are the arguments of the function. By default, in classification, they are not chosen by fitness: the *selection heuristics* of the second EvoDAG article (see [Citing](citing.qmd)) pick, for the functions that profit from it, arguments that are different from each other. This page explains the idea, says what each heuristic computes and how to select one with the parameters `selection`, `first_selection` and `heuristic_functions`. The [Performance](performance.qmd) page compares them on 30 classification problems.
+When EvoDAG builds an offspring it has to choose the individuals that are the arguments of the function. By default, in classification, they are chosen at random, and not by fitness. The *selection heuristics* of the second EvoDAG article (see [Citing](citing.qmd)) are the alternative: they pick, for the functions that profit from it, arguments that are different from each other. This page explains the idea, says what each heuristic computes and how to select one with the parameters `selection`, `first_selection` and `heuristic_functions`. The [Performance](performance.qmd) page compares them on 30 classification problems.
 
 ## The idea
 
@@ -28,11 +28,11 @@ Let $\mathbf{u}$ and $\mathbf{v}$ be the semantics of two individuals.
 
 With several classes the cosine and Pearson's correlation are summed over the outputs.
 
-Each heuristic can be combined with two ways of choosing which individual leaves the population when an offspring arrives: the usual negative tournament on fitness, or a random choice. The default configuration of classification uses the agreement for the arguments and the random choice for the individual that leaves.
+Each heuristic can be combined with two ways of choosing which individual leaves the population when an offspring arrives: the usual negative tournament on fitness, or a random choice. The default configuration of classification uses the random choice for the arguments and for the individual that leaves, that is, no heuristic; it is the one best ranked on the [Performance](performance.qmd) page.
 
 ## The parameters
 
-Three keyword parameters, `selection`, `first_selection` and `heuristic_functions`, choose the scheme. They are keys of the classification parameter file, which sets them to `"agreement"`, `"random"` and `"tailored"`: together with `negative_selection` false and `fitness_function` `"macro-F1"` that is the default configuration of classification, called `agr-rnd` on the [Performance](performance.qmd) page. The regression parameter file does not have them and the constructor of the engine has `selection=None` (see [the orthogonal booleans](#the-orthogonal-booleans)). They are accepted by `EvoDAGE`, `EvoDAG.model.EvoDAG` and `RGP.init`, but not by the explicit arguments of the scikit-learn classes (give them through `params`).
+Three keyword parameters, `selection`, `first_selection` and `heuristic_functions`, choose the scheme. They are keys of the classification parameter file, which sets them to `"random"`, `"random"` and `"tailored"`: together with `negative_selection` false and `fitness_function` `"macro-F1"` that is the default configuration of classification, called `rnd-rnd` on the [Performance](performance.qmd) page. With `selection` `"random"` the other two keys are not read, so they matter only when you choose a heuristic. The regression parameter file does not have them and the constructor of the engine has `selection=None` (see [the orthogonal booleans](#the-orthogonal-booleans)). They are accepted by `EvoDAGE`, `EvoDAG.model.EvoDAG` and `RGP.init`, but not by the explicit arguments of the scikit-learn classes (give them through `params`).
 
 | Scheme | `selection` | What it does |
 |:------------------------|:--------------|:------------------------------------|
@@ -50,9 +50,24 @@ When `selection` is not `None` it **takes precedence** over the two booleans des
 
 Each heuristic with a reference works like this: the first individual, which is the first argument, is drawn with `first_selection`, and each other argument is the winner of a tournament of `tournament_size` random individuals (ten for `"angle"`, drawn like the first one, duplicates included) that is decided by the measure of the table against the first individual. The measures are computed on the masked outputs, that is, on the training part of the data; the zeros of the validation examples are part of the vectors, so the mean in Pearson's correlation is taken over all the examples. For Pearson, an output where one of the two vectors is zero or constant adds 99, so such a candidate tends to lose; for the cosine such an output adds nothing, and the value is 99 only when every output is degenerate. The outputs are finite but can be huge; when a squared norm overflows, that output contributes 0 to the cosine and to Pearson and π/2 to the angle. In ties the first candidate wins. If the reference of `"angle"` has no error on some output, the arguments are chosen at random.
 
+### The default and the article
+
+The default is the configuration of the 21 of the [Performance](performance.qmd) page with the lowest average rank, the one called `rnd-rnd`. The article proposes `agr-rnd`, which was its best system: the arguments of the sum, the two Naive Bayes and the Nearest Centroid are chosen by agreement with a reference drawn at random (`selection` `"agreement"`, `first_selection` `"random"`, `heuristic_functions` `"tailored"`). The two share the random choice of the individual that leaves (`negative_selection` false), macro-F1 as fitness and every other parameter; they differ only in `selection`, which is `"random"` in the default and `"agreement"` in `agr-rnd`. To ask for `agr-rnd` give that one key (the file already has the rest), or write all of them out:
+
+```python
+from EvoDAG import EvoDAGClassifier
+
+agr_rnd = EvoDAGClassifier(params={"selection": "agreement",
+                                   "first_selection": "random",
+                                   "heuristic_functions": "tailored",
+                                   "negative_selection": False})
+```
+
+On the command line it is `EvoDAG-train -C --kw '{"selection": "agreement"}'`.
+
 ### The first argument is the reference
 
-The individual that is drawn first is the first argument of the function and the winners of the tournaments are the others.[^first-argument] A winner that is already an argument is drawn again, up to three times, and dropped after that, so a function can receive fewer arguments than its number; if fewer than its minimum are left, another function is tried. With the default parameters the sum therefore receives up to 60 arguments.
+The individual that is drawn first is the first argument of the function and the winners of the tournaments are the others.[^first-argument] A winner that is already an argument is drawn again, up to three times, and dropped after that, so a function can receive fewer arguments than its number; if fewer than its minimum are left, another function is tried. The sum, which has 60 arguments in the default function set, therefore receives up to 60 arguments.
 
 [^first-argument]: In the program that produced the results of the article, and in EvoDAG up to version 0.18, the first individual of a heuristic was used to compute the measure but was not passed to the function, so the sum of 60 arguments received at most 59 and a function of two arguments, such as the Nearest Centroid, was never built by a heuristic. Version 0.19 corrects it. The results on this site were obtained with the corrected selection, which is why they differ from the numbers of the article.
 
@@ -68,11 +83,11 @@ The validation of the three parameters raises `ValueError` for an unknown value,
 
 ### Random selection
 
-`selection="random"` chooses every argument at random. Another, indirect way is `random_generations`: while the current generation is not larger than it, every tournament that is not a negative one is replaced by a uniform random draw. With the default selection of classification no argument is chosen by a tournament on fitness, so `random_generations` has no effect there (the default file sets it to 0).
+`selection="random"` chooses every argument at random; it is the default of classification. Another, indirect way is `random_generations`: while the current generation is not larger than it, every tournament that is not a negative one is replaced by a uniform random draw. With the default selection of classification no argument is chosen by a tournament on fitness, so `random_generations` has no effect there (the default file sets it to 0).
 
 ## Example
 
-The default configuration of classification is the agreement for the arguments, a random choice of the individual that leaves and macro-F1 as fitness, so the first call below only writes it out. The parameters are given to the constructors as any other:
+The default configuration of classification is random arguments, a random choice of the individual that leaves and macro-F1 as fitness, so the first call below only writes it out. The parameters are given to the constructors as any other:
 
 ```python
 import numpy as np
@@ -82,9 +97,14 @@ rng = np.random.RandomState(0)
 X = rng.randn(200, 5)
 y = (X[:, 0] + X[:, 1] ** 2 > 1).astype(int) + (X[:, 2] > 1.0)
 
-# agr-rnd: agreement for the arguments, a random choice of the individual
-# that leaves and macro-F1 as fitness (the defaults of classification,
-# written out)
+# rnd-rnd: random arguments, a random choice of the individual that leaves
+# and macro-F1 as fitness (the defaults of classification, written out)
+default = EvoDAGE(n_estimators=3, popsize=100, early_stopping_rounds=100,
+                  selection="random", negative_selection=False,
+                  fitness_function="macro-F1", seed=0).fit(X, y)
+print((default.predict(X) == y).mean())
+
+# agr-rnd: agreement for the arguments of the sum and of the classifiers
 agreement = EvoDAGE(n_estimators=3, popsize=100, early_stopping_rounds=100,
                     selection="agreement", first_selection="random",
                     heuristic_functions="tailored", negative_selection=False,

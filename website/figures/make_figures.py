@@ -88,8 +88,10 @@ def small_model():
     X = rng.randn(200, 4)
     y = (np.sin(X[:, 0]) * X[:, 1] + X[:, 2] ** 2 - 1
          + 0.3 * rng.randn(200) > 0).astype(int)
+    # with so small a population the random selection of the default leaves a
+    # model of one node; the agreement gives a DAG worth drawing
     fitted = SingleModel(popsize=20, early_stopping_rounds=10, seed=1,
-                         all_inputs=False).fit(X, y)
+                         all_inputs=False, selection="agreement").fit(X, y)
     return fitted.model
 
 

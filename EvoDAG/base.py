@@ -58,11 +58,13 @@ class EvoDAG(object):
     own defaults differ from that file. The defaults documented below are
     those of the constructor; where the configuration file has another value
     it is given as "Key ``name`` (value)". In particular the classification
-    file is the configuration ``agr-rnd`` of the selection paper (``selection``
-    ``"agreement"``, ``first_selection`` ``"random"``, ``heuristic_functions``
-    ``"tailored"``, ``negative_selection`` false and ``fitness_function``
-    ``"macro-F1"``), whereas the constructor keeps the selection by fitness
-    (its fitness is ``"macro-F1"`` as well).
+    file is the configuration ``rnd-rnd`` of the selection experiments, the
+    best ranked with the scikit-learn interface (``selection`` ``"random"``,
+    ``negative_selection`` false and ``fitness_function`` ``"macro-F1"``; the
+    keys ``first_selection`` ``"random"`` and ``heuristic_functions``
+    ``"tailored"`` stay in the file but only the heuristics read them),
+    whereas the constructor keeps the selection by fitness (its fitness is
+    ``"macro-F1"`` as well).
 
     Parameters
     ----------
@@ -147,7 +149,7 @@ class EvoDAG(object):
         precedence over the two ``orthogonal_*`` booleans, which are then
         ignored. With a heuristic (the last five), the functions it does
         not apply to get their arguments at random. Key ``selection``
-        (``"agreement"`` in the classification file; the regression file does
+        (``"random"`` in the classification file; the regression file does
         not have it).
     first_selection : str, optional
         How the first (reference) individual of ``"agreement"``,

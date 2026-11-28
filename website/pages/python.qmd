@@ -6,7 +6,7 @@ EvoDAG offers scikit-learn estimators: they have `fit`, `predict` and `score`, t
 
 The examples on this page use small synthetic data and small populations so that they finish quickly; the library's own defaults are much larger (see [Parameters](parameters.qmd)). The blocks share state: each one builds on the variables of the previous one, so you can paste the whole page into a script.
 
-What the defaults are is explained at the beginning of [Parameters](parameters.qmd). In particular, in classification the arguments of the sum and of the classifiers are chosen by agreement, the individual that an offspring replaces is chosen at random and the fitness is macro-F1; `params={"selection": "fitness", "negative_selection": True}` gives the classical selection by fitness.
+What the defaults are is explained at the beginning of [Parameters](parameters.qmd). In particular, in classification the arguments and the individual that an offspring replaces are chosen at random and the fitness is macro-F1; `params={"selection": "fitness", "negative_selection": True}` gives the classical selection by fitness.
 
 ## Which class do I use?
 
@@ -102,7 +102,7 @@ For classification a model has one output per class: the problem is solved one c
 
 ## Regression
 
-`EnsembleRegressor` and `EvoDAGRegressor` work in the same way, and `predict` returns the real values (the median of the members for the ensemble). The defaults for regression come from a different file, `default_parameters_r.json`. That file has the ordinary selections (a tournament on fitness for the arguments and a negative tournament for the individual that leaves), not the agreement selection that is the default of classification.
+`EnsembleRegressor` and `EvoDAGRegressor` work in the same way, and `predict` returns the real values (the median of the members for the ensemble). The defaults for regression come from a different file, `default_parameters_r.json`. That file has the ordinary selections (a tournament on fitness for the arguments and a negative tournament for the individual that leaves), not the random selection that is the default of classification.
 
 ```python
 from EvoDAG import EnsembleRegressor, EvoDAGRegressor
