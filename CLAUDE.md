@@ -93,8 +93,9 @@ Modules in the order the data flows; each is documented in the developer referen
   chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
   splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the nine
   regression configurations and the fifteen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
-  ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold) and
-  `benchmarks/regression/submit.py` (the Slurm job arrays); their data and results go to the regression subdirectory
+  ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
+  `benchmarks/regression/submit.py` (the Slurm job arrays) and `benchmarks/regression/summary.py` (the ranked Markdown
+  tables of RMSE, R² and training time); their data and results go to the regression subdirectory
   of the ignored experiments directory.
   `scripts/`: the PyPI version check.
 - `.github/workflows/`: `.github/workflows/test.yml`, `.github/workflows/website.yml`,
@@ -213,5 +214,5 @@ unless asked. The conda-forge feedstock is a separate repository.
   `tests/test_packaging.py`, `tests/test_public_api.py` and `tests/test_golden.py`. The selection
   schemes are in `tests/test_selection.py`, the optimisations in `tests/test_optimisations.py`,
   and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`,
-  `tests/test_regression_run.py`, `tests/test_regression_submit.py` and `tests/test_ecj2022_parity.py`.
+  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py` and `tests/test_ecj2022_parity.py`.
 - The package supports Python 3.11 or newer (`requires-python` in `pyproject.toml`).

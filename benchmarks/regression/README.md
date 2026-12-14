@@ -305,3 +305,37 @@ hours on the largest (up to 64 800 training rows), so the campaign is of the
 order of tens of thousands of CPU hours; start with `--smoke`, then
 `--repeats 1` or a few `--datasets`, and read the `fit_seconds` of the first
 results before submitting the rest.
+
+## Summarising the results
+
+```bash
+.venv/bin/python benchmarks/regression/summary.py
+.venv/bin/python benchmarks/regression/summary.py --quick --output tables.md
+.venv/bin/python benchmarks/regression/summary.py --root DIR
+```
+
+`summary.py` reads the results of `run.py` (those of `--quick` runs with
+`--quick`) and prints Markdown, or writes it to `--output`. The score of a
+system on a dataset is the mean over every (repeat, fold) of the dataset's
+OpenML task, and only when every fold has a result, so systems are always
+compared on the same splits; otherwise the cell is `-` and the dataset is
+incomplete for that system. An EvoDAG unit counts only with the expected
+number of members (30, or 3 with `--quick`) and `"interface": "sklearn"`, and
+a scikit-learn fold with an `error` counts as missing. The four tables:
+
+1. the test RMSE of the nine EvoDAG configurations;
+2. the test RMSE of the configurations and the fifteen scikit-learn
+   regressors together;
+3. the test R² of the same systems (higher is better);
+4. their training seconds per training example (the sum over the members
+   for EvoDAG; rank 1 is the fastest).
+
+Each cell has the rank of the system on the dataset in parentheses: 1 plus
+the number of strictly better systems, so a tie shares the best rank. The
+columns are sorted by the average rank, computed on the datasets where every
+system of the table has a result; the others are listed as incomplete, and
+the Friedman test p-value over the complete datasets closes each table
+(scipy is optional; without it, or with fewer than 3 systems or 2 complete
+datasets, a sentence says that it is not computed). RMSE is never averaged
+across datasets, because its scale differs from one dataset to another; only
+the ranks are.
