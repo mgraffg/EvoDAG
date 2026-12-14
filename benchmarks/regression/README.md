@@ -4,7 +4,8 @@ Every experiment with EvoDAG so far is on classification (the 30 UCI problems of
 the selection heuristics article in `benchmarks/ecj2022/` and Rätsch's benchmark).
 This directory chooses a set of regression problems from the machine learning
 literature and makes it available locally, together with the train/test splits
-of its OpenML tasks. Nothing here runs EvoDAG.
+of its OpenML tasks, and runs EvoDAG and the scikit-learn regressors on it on
+a Slurm cluster (see "Running the experiments").
 
 ## Survey of regression benchmark collections
 
@@ -149,3 +150,158 @@ dataset but `wave_energy`, whose 49 counts all of them):
 | QSAR_fish_toxicity | 361621 | 908 | 6 | 0 | 0 | crossvalidation 10x10 | 4.064 | 1.455 |  |
 | cars | 361622 | 804 | 17 | 0 | 0 | crossvalidation 10x10 | 2.134e+04 | 9879 |  |
 | space_ga | 361623 | 3107 | 6 | 0 | 0 | crossvalidation 1x10 | -0.5762 | 0.198 |  |
+
+## Running the experiments
+
+Three scripts, modelled on those of `benchmarks/ecj2022/`, run EvoDAG and
+fifteen scikit-learn regressors on every repeat and fold of the 35 OpenML
+tasks. Nothing is launched by the tests; the campaign and the smoke run are
+submitted by the maintainer.
+
+### Configurations (`configs.py`)
+
+A configuration is the engine parameters that differ from
+`EvoDAG/conf/default_parameters_r.json`; `params_for(name, quick)` returns the
+whole `params` of `EvoDAGRegressor`: the regression file (without `seed` and
+`classifier`), then the configuration, then `QUICK` in quick mode. Every
+configuration has `time_limit` `None`, so no result depends on the speed of a
+node.
+
+| name | `selection` | `negative_selection` | `first_selection` | other keys |
+|---|---|---|---|---|
+| `default` | (none: tournaments on fitness) | (file) | (none) | `random_generations` 1 of the file |
+| `fit-fit` | `fitness` | true | `random` | `random_generations` 0 |
+| `rnd-rnd` | `random` | false | `random` | `random_generations` 0 |
+| `sim-rnd` | `cosine` | false | `random` | `random_generations` 0 |
+| `sim-fit` | `cosine` | true | `random` | `random_generations` 0 |
+| `prs-rnd` | `pearson` | false | `random` | `random_generations` 0 |
+| `prs-fit` | `pearson` | true | `random` | `random_generations` 0 |
+| `ads-rnd` | `angle` | false | `random` | `random_generations` 0 |
+| `ads-fit--fit` | `angle` | true | `fitness` | `random_generations` 0 |
+
+The selection configurations have `heuristic_functions` `"tailored"` (in
+regression, the sum) and `random_generations` 0, as in `benchmarks/ecj2022/`,
+so that the scheme acts from the first offspring. Novelty search is not
+implemented in regression and agreement compares predicted labels, so neither
+is here; the `-all` variants are left out to keep the campaign affordable.
+`QUICK` is `popsize` 50 and `early_stopping_rounds` 50 with 3 members instead
+of 30.
+
+The scikit-learn regressors (`SKLEARN`), with default parameters and
+`random_state=0` when they have one, each inside
+`Pipeline(StandardScaler(), regressor)`: LinearRegression, Ridge, Lasso,
+ElasticNet, BayesianRidge, KNeighbors, SVR, LinearSVR, DecisionTree,
+RandomForest, ExtraTrees, AdaBoost, GradientBoosting, HistGradientBoosting and
+MLP. A regressor that the installed scikit-learn lacks is skipped. EvoDAG gets
+the imputed `X` as is and `y` is never transformed; the missing values are
+imputed per fold by `split()` for every system.
+
+### The unit (`run.py`)
+
+An EvoDAG unit is a dataset, a configuration, a repeat and a fold: an
+ensemble of 30 `EvoDAGRegressor` members (member `i` has `random_state=i`)
+trained on the training rows of `split(data, repeat, fold)`, combined as
+`EnsembleRegressor` does (the median of the finite member predictions). Each
+member is a process of its own (`fork`), `--workers` of them at a time, with
+one BLAS/OpenMP thread. RMSE on the test rows is the metric of record; MAE and
+R² are recorded too.
+
+```bash
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --config rnd-rnd --repeat 0 --fold 0 --quick --workers 3
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --config rnd-rnd --repeat 0 --fold 0 --workers 8 --keep-models
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --task-file TASKS.json --task-index 4 --members 30
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --regressors Ridge SVR
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --regressor-index 6 --repeats 1 --sklearn-timeout 2
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --repeat 0 --fold 0 --root DIR
+```
+
+The results are under the `regression` subdirectory of `--root` (else
+`$EVODAG_EXPERIMENTS`, else `experiments` at the root of the repository):
+
+- `results/<dataset>/<config>/r<repeat>-f<fold>/` (`results-quick/` with
+  `--quick`) holds, for each member, `member-<i>.npz` (`hy_test`, `hy_train`)
+  and `member-<i>.json` (seed, fit seconds, host, size, height, `max_rss_kb`),
+  written last: its presence means the member is done, so running a unit
+  again fits only the missing members, and a finished unit does nothing. A
+  failed member leaves `member-<i>.error.txt` and does not stop the others.
+  The models are stored only with `--keep-models` (`member-<i>.model.gz`):
+  about 216 000 member models would take hundreds of gigabytes.
+- When every member is done, `predictions.npz` (`y_test`, `hy`) and
+  `result.json` (`rmse`, `mae`, `r2` of the ensemble, `members_rmse_mean`, the
+  sum of the fit seconds, `n_train`, `n_test`, the parameters, the git commit
+  and the versions). A `result.json` whose `members` differs from the number
+  asked for (`--members`) is not a finished unit.
+- `--sklearn` runs the regressors (all, `--regressors NAME ...` or
+  `--regressor-index N`, the position in `SKLEARN`) on every fold that has no
+  result (`--repeats N`, `--repeat` and `--fold` restrict the folds):
+  `results/<dataset>/sklearn/<Name>/r<repeat>-f<fold>.json` (`rmse`, `mae`,
+  `r2`, `fit_seconds`) and `.npz` (`y_test`, `hy`). Each fit is a child
+  process limited by `--sklearn-timeout` hours (24 by default); an error or a
+  timeout is recorded in the JSON and the fold counts as done.
+
+`--task-file` and `--task-index` (default `$SLURM_ARRAY_TASK_ID`) read the
+unit from a task file of `submit.py`, a JSON list of `[config, repeat,
+fold]`.
+
+### Submitting (`submit.py`)
+
+```bash
+.venv/bin/python benchmarks/regression/submit.py --dry-run
+.venv/bin/python benchmarks/regression/submit.py --dry-run --smoke
+.venv/bin/python benchmarks/regression/submit.py --smoke
+.venv/bin/python benchmarks/regression/submit.py --repeats 1
+.venv/bin/python benchmarks/regression/submit.py
+.venv/bin/python benchmarks/regression/submit.py --datasets abalone kin8nm --configs default rnd-rnd --no-sklearn
+.venv/bin/python benchmarks/regression/submit.py --status
+.venv/bin/python benchmarks/regression/submit.py --wait 600
+```
+
+For each dataset, the pending EvoDAG units go into task files
+`logs/<dataset>.<stamp>-<k>.tasks.json` and are submitted as job arrays named
+`reg-<dataset>` of at most `--max-array` tasks (1000 by default; the
+cluster's `MaxArraySize` is 1001), one array per task file. A one-core array
+`reg-<dataset>-sklearn` (16 GB) has one task per regressor that misses a
+fold. An EvoDAG array asks for `workers` cores and `workers` times the memory
+of a member, `ceil(1.8 * 8 * popsize * n_train / 1e6) + 1500` MB with
+`n_train` the largest training part of the dataset's folds (the factor and
+the base of `benchmarks/ecj2022/`), and `workers = min(--max-workers,
+--max-mem-mb // member)`, at least one (and at most the 3 members in quick
+mode). `--max-parallel` limits the tasks of an array that run at the same
+time, `--sklearn-timeout` is passed to `run.py`, `--configs`, `--datasets`
+and `--repeats N` restrict what is submitted, `--quick` uses the quick
+parameters and `--no-sklearn` leaves the regressors out. Datasets go heaviest
+first; a dataset with jobs in the queue is skipped, and if `squeue` fails
+nothing is submitted. What is done is never submitted again, so running the
+same command again is always safe; every submission is appended to
+`logs/submissions.jsonl`. Without `sbatch` on the PATH only `--dry-run`
+works.
+
+- `--dry-run` writes and submits nothing: it prints every `sbatch` command
+  followed by its tasks, cores and memory.
+- `--smoke` is the five smallest datasets of the manifest (forest_fires,
+  student_performance_por, energy_efficiency, cars and QSAR_fish_toxicity),
+  in quick mode, repeat 0 and fold 0 only, every configuration and every
+  regressor: 45 EvoDAG units and 75 fits, minutes on the cluster.
+- `--status` prints, per dataset and configuration, the units finished,
+  partial, failed and missing, the folds of the regressors and the jobs in
+  the queue; `--wait SECONDS` submits nothing, waits until the queue has no
+  job of the campaign and prints one line of progress.
+
+### Cost
+
+The campaign has 9 configurations × 800 (repeat, fold) pairs = 7 200 EvoDAG
+units, that is 216 000 members, plus 15 regressors × 800 folds = 12 000
+scikit-learn fits; `--dry-run` prints 70 arrays (one EvoDAG array and one
+scikit-learn array per dataset; the 10 × 10 tasks have 900 units per array).
+Measured on the maintainer's login node (one core per member): the quick
+EvoDAG unit `--dataset forest_fires --config rnd-rnd --repeat 0 --fold 0
+--quick --workers 3` took 2.3 s wall-clock (0.1 s of fitting for its three
+members), and the scikit-learn unit with `--quick` on forest_fires (all 15
+regressors on its 100 folds, 1 500 fits) took 3 min 17 s, about 0.13 s per
+fit. *Estimate, not a measurement:* a full member uses popsize 4000 and early
+stopping after 4000 rounds without improvement, and its time grows with
+`n_train` and the length of the run, from minutes on the smallest datasets to
+hours on the largest (up to 64 800 training rows), so the campaign is of the
+order of tens of thousands of CPU hours; start with `--smoke`, then
+`--repeats 1` or a few `--datasets`, and read the `fit_seconds` of the first
+results before submitting the rest.

@@ -1,0 +1,125 @@
+# Copyright 2024 Mario Graff Guerrero
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+
+#     http://www.apache.org/licenses/LICENSE-2.0
+
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""The named configurations of the regression experiments.
+
+A configuration is a dictionary of engine parameters (the ``params`` of
+``EvoDAGRegressor``) that differ from the regression file
+``EvoDAG/conf/default_parameters_r.json``. ``default`` is the file itself
+without a time limit; the other names follow ``benchmarks/ecj2022/configs.py``:
+``<parent>-<negative>[--<first>]``, the parent selection (``fit`` fitness,
+``rnd`` random, ``sim`` cosine, ``prs`` Pearson, ``ads`` angle), the negative
+selection (``fit`` or ``rnd``) and the selection of the first parent when it
+is not ``rnd``. Novelty search is not implemented in regression and agreement
+compares predicted labels, so neither is here.
+
+>>> CONFIGS["ads-fit--fit"]["selection"], CONFIGS["ads-fit--fit"]["first_selection"]
+('angle', 'fitness')
+>>> params_for("default")["popsize"], params_for("default")["time_limit"]
+(4000, None)
+"""
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REGRESSION_FILE = (HERE.parents[1] / "EvoDAG" / "conf"
+                   / "default_parameters_r.json")
+
+# keys of the file that the estimator does not accept in ``params``
+RESERVED = ("seed", "classifier")
+# keyword arguments of every selection configuration (as in ecj2022)
+SELECTION_COMMON = dict(random_generations=0, time_limit=None)
+# replace the population, the early stopping and the members in --quick mode
+QUICK = dict(popsize=50, early_stopping_rounds=50)
+QUICK_MEMBERS = 3
+MEMBERS = 30
+
+PARENT = {"fit": "fitness", "rnd": "random", "sim": "cosine",
+          "prs": "pearson", "ads": "angle"}
+FIRST = {"rnd": "random", "fit": "fitness"}
+
+# (name, parent, negative, first)
+_ROWS = [
+    ("fit-fit", "fit", "fit", "rnd"),
+    ("rnd-rnd", "rnd", "rnd", "rnd"),
+    ("sim-rnd", "sim", "rnd", "rnd"),
+    ("sim-fit", "sim", "fit", "rnd"),
+    ("prs-rnd", "prs", "rnd", "rnd"),
+    ("prs-fit", "prs", "fit", "rnd"),
+    ("ads-rnd", "ads", "rnd", "rnd"),
+    ("ads-fit--fit", "ads", "fit", "fit"),
+]
+
+
+def _config(parent, negative, first):
+    return {**SELECTION_COMMON, "selection": PARENT[parent],
+            "negative_selection": negative == "fit",
+            "first_selection": FIRST[first],
+            "heuristic_functions": "tailored"}
+
+
+CONFIGS = {"default": dict(time_limit=None)}
+CONFIGS.update((name, _config(parent, negative, first))
+               for name, parent, negative, first in _ROWS)
+
+# (name, module, class) of the scikit-learn regressors, default parameters;
+# one missing from the installed scikit-learn is skipped by run.py
+SKLEARN = [
+    ("LinearRegression", "sklearn.linear_model", "LinearRegression"),
+    ("Ridge", "sklearn.linear_model", "Ridge"),
+    ("Lasso", "sklearn.linear_model", "Lasso"),
+    ("ElasticNet", "sklearn.linear_model", "ElasticNet"),
+    ("BayesianRidge", "sklearn.linear_model", "BayesianRidge"),
+    ("KNeighbors", "sklearn.neighbors", "KNeighborsRegressor"),
+    ("SVR", "sklearn.svm", "SVR"),
+    ("LinearSVR", "sklearn.svm", "LinearSVR"),
+    ("DecisionTree", "sklearn.tree", "DecisionTreeRegressor"),
+    ("RandomForest", "sklearn.ensemble", "RandomForestRegressor"),
+    ("ExtraTrees", "sklearn.ensemble", "ExtraTreesRegressor"),
+    ("AdaBoost", "sklearn.ensemble", "AdaBoostRegressor"),
+    ("GradientBoosting", "sklearn.ensemble", "GradientBoostingRegressor"),
+    ("HistGradientBoosting", "sklearn.ensemble",
+     "HistGradientBoostingRegressor"),
+    ("MLP", "sklearn.neural_network", "MLPRegressor"),
+]
+SKLEARN_NAMES = [name for name, _, _ in SKLEARN]
+
+
+def regression_file():
+    """The parameters of ``default_parameters_r.json`` without the keys that
+    ``EvoDAGRegressor`` does not accept in ``params`` (``seed`` is its
+    ``random_state``)."""
+    with open(REGRESSION_FILE) as fpt:
+        params = json.load(fpt)
+    for key in RESERVED:
+        params.pop(key, None)
+    return params
+
+
+def params_for(config, quick=False):
+    """The ``params`` of ``EvoDAGRegressor`` for a configuration: the
+    regression file, then the configuration, then :data:`QUICK` when
+    ``quick``. A ``time_limit`` of ``None`` there means no limit."""
+    if config not in CONFIGS:
+        raise ValueError("unknown configuration %r; choose among %s"
+                         % (config, sorted(CONFIGS)))
+    params = regression_file()
+    params.update(CONFIGS[config])
+    if quick:
+        params.update(QUICK)
+    return params
+
+
+def n_members(quick=False):
+    "Members of the ensemble"
+    return QUICK_MEMBERS if quick else MEMBERS
