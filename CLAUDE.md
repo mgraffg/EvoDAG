@@ -89,6 +89,10 @@ Modules in the order the data flows; each is documented in the developer referen
   `benchmarks/ecj2022/profile_fit.py` (profile one member) and `benchmarks/ecj2022/parity.py` (the bit-level parity check,
   102 cases, among them an ensemble of each kind; the profile and the speed-ups it recorded are in `benchmarks/ecj2022/README.md`);
   their data and results go to a directory named experiments at the repository root that git ignores.
+  `benchmarks/regression/` holds the survey of regression benchmarks (`benchmarks/regression/README.md`, which
+  chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
+  splits (`split(data, repeat, fold)` gives one fold); their data go to the regression subdirectory of the ignored
+  experiments directory.
   `scripts/`: the PyPI version check.
 - `.github/workflows/`: `.github/workflows/test.yml`, `.github/workflows/website.yml`,
   `.github/workflows/publish-pypi.yml` and `.github/workflows/wheels.yml` (the same wheel build, without
@@ -202,6 +206,6 @@ unless asked. The conda-forge feedstock is a separate repository.
   `tests/test_docs.py`,
   `tests/test_packaging.py`, `tests/test_public_api.py` and `tests/test_golden.py`. The selection
   schemes are in `tests/test_selection.py`, the optimisations in `tests/test_optimisations.py`,
-  and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_ecj2022_run.py`
+  and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`
   and `tests/test_ecj2022_parity.py`.
 - The package supports Python 3.11 or newer (`requires-python` in `pyproject.toml`).
