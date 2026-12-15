@@ -312,13 +312,14 @@ results before submitting the rest.
 .venv/bin/python benchmarks/regression/summary.py
 .venv/bin/python benchmarks/regression/summary.py --quick --output tables.md
 .venv/bin/python benchmarks/regression/summary.py --root DIR
+.venv/bin/python benchmarks/regression/summary.py --repeats 1
 ```
 
 `summary.py` reads the results of `run.py` (those of `--quick` runs with
 `--quick`) and prints Markdown, or writes it to `--output`. The score of a
 system on a dataset is the mean over every (repeat, fold) of the dataset's
-OpenML task, and only when every fold has a result, so systems are always
-compared on the same splits; otherwise the cell is `-` and the dataset is
+OpenML task (only of its first N repeats with `--repeats N`), and only when
+every fold has a result, so systems are always compared on the same splits; otherwise the cell is `-` and the dataset is
 incomplete for that system. An EvoDAG unit counts only with the expected
 number of members (30, or 3 with `--quick`) and `"interface": "sklearn"`, and
 a scikit-learn fold with an `error` counts as missing. The four tables:
@@ -339,3 +340,133 @@ the Friedman test p-value over the complete datasets closes each table
 datasets, a sentence says that it is not computed). RMSE is never averaged
 across datasets, because its scale differs from one dataset to another; only
 the ranks are.
+
+## Results
+
+The campaign of repeat 0 was run on the cluster (three nodes of about 60 cores
+and 240 GB) with commit `f4d1df8` (every `result.json` records it, with
+`git_dirty` false). Scope: repeat 0 of every task (350 folds: 10 per dataset),
+the nine configurations of `configs.py` with 30 members per unit (3 150 units,
+94 500 members) and the fifteen scikit-learn regressors on the same folds
+(5 250 fits). Every unit and every fit finished, with no member error and no
+scikit-learn error, so the 35 datasets are complete in every table. The other
+nine repeats of the five 10 × 10-CV tasks are not run yet.
+
+- Wall time: submitted on 2026-12-14 at 15:42 and finished on 2026-12-15 at
+  15:01 (local time), about 23 h 20 min, after a smoke run (`--smoke`).
+- CPU time (the sum of `fit_seconds`): 2 965 hours for the EvoDAG members and
+  14.5 hours for the scikit-learn regressors.
+
+The tables were made with
+`.venv/bin/python benchmarks/regression/summary.py --repeats 1`. Average ranks
+over the 35 datasets, in the order the summary prints them, and the p-values
+of the Friedman test:
+
+#### RMSE of the EvoDAG configurations
+
+| system | average rank |
+|---|---:|
+| prs-fit | 3.83 |
+| sim-fit | 4.29 |
+| prs-rnd | 4.54 |
+| default | 4.77 |
+| sim-rnd | 4.89 |
+| ads-fit--fit | 5.20 |
+| rnd-rnd | 5.26 |
+| fit-fit | 5.83 |
+| ads-rnd | 6.37 |
+
+Friedman test p-value over the 35 complete datasets: 0.00417.
+
+#### RMSE of EvoDAG and the scikit-learn regressors
+
+| system | average rank |
+|---|---:|
+| HistGradientBoosting | 5.80 |
+| ExtraTrees | 6.71 |
+| RandomForest | 7.03 |
+| prs-fit | 7.54 |
+| sim-fit | 8.03 |
+| prs-rnd | 8.31 |
+| default | 8.49 |
+| GradientBoosting | 8.51 |
+| sim-rnd | 8.63 |
+| rnd-rnd | 9.00 |
+| ads-fit--fit | 9.06 |
+| fit-fit | 10.03 |
+| ads-rnd | 10.26 |
+| KNeighbors | 13.40 |
+| MLP | 15.49 |
+| DecisionTree | 15.77 |
+| BayesianRidge | 16.51 |
+| SVR | 16.54 |
+| Ridge | 17.11 |
+| LinearRegression | 17.80 |
+| AdaBoost | 18.31 |
+| Lasso | 19.77 |
+| LinearSVR | 20.63 |
+| ElasticNet | 21.00 |
+
+Friedman test p-value over the 35 complete datasets: 3.4e-72.
+
+#### R² of EvoDAG and the scikit-learn regressors
+
+| system | average rank |
+|---|---:|
+| HistGradientBoosting | 5.89 |
+| ExtraTrees | 6.71 |
+| RandomForest | 7.26 |
+| prs-fit | 7.40 |
+| sim-fit | 7.94 |
+| prs-rnd | 8.29 |
+| sim-rnd | 8.51 |
+| GradientBoosting | 8.57 |
+| default | 8.60 |
+| rnd-rnd | 9.00 |
+| ads-fit--fit | 9.09 |
+| ads-rnd | 10.14 |
+| fit-fit | 10.26 |
+| KNeighbors | 13.40 |
+| MLP | 15.46 |
+| DecisionTree | 15.91 |
+| BayesianRidge | 16.43 |
+| SVR | 16.43 |
+| Ridge | 17.26 |
+| LinearRegression | 18.03 |
+| AdaBoost | 18.23 |
+| Lasso | 19.83 |
+| LinearSVR | 20.43 |
+| ElasticNet | 20.66 |
+
+Friedman test p-value over the 35 complete datasets: 6.2e-71.
+
+#### Training time per training example
+
+| system | average rank |
+|---|---:|
+| Ridge | 2.94 |
+| LinearRegression | 3.06 |
+| ElasticNet | 3.63 |
+| Lasso | 3.83 |
+| BayesianRidge | 4.23 |
+| KNeighbors | 5.09 |
+| LinearSVR | 6.31 |
+| DecisionTree | 8.26 |
+| AdaBoost | 9.86 |
+| HistGradientBoosting | 10.29 |
+| SVR | 10.97 |
+| GradientBoosting | 11.71 |
+| ExtraTrees | 12.29 |
+| RandomForest | 13.74 |
+| MLP | 13.80 |
+| rnd-rnd | 16.31 |
+| default | 17.66 |
+| fit-fit | 18.43 |
+| sim-rnd | 18.94 |
+| sim-fit | 19.60 |
+| prs-rnd | 20.60 |
+| prs-fit | 21.46 |
+| ads-rnd | 23.09 |
+| ads-fit--fit | 23.91 |
+
+Friedman test p-value over the 35 complete datasets: 3.71e-146.

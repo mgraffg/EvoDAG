@@ -255,3 +255,32 @@ def test_the_readme_names_every_option():
     for option in set(re.findall(r"--[a-z][a-z-]*", out)):
         if option != "--help":
             assert option in readme, option
+
+
+def test_repeats_limits_the_expected_folds(tmp_path):
+    # review fix: the campaign ran repeat 0 only of the 10 x 10-CV tasks
+    base = runner.resolve_base(str(tmp_path))
+    data = Path(base) / "data"
+    data.mkdir(parents=True)
+    (data / "manifest.json").write_text(json.dumps(
+        [{"name": "d1", "n_examples": 100, "n_repeats": 3, "n_folds": 2}]))
+    for fold, rmse in ((0, 1.0), (1, 3.0)):
+        for system in SYSTEMS:
+            write_fold(base, "d1", system, fold, rmse, .5, .1)
+    manifest = summary.read_manifest(base)
+    assert summary.expected_folds(manifest["d1"], 1) == [(0, 0), (0, 1)]
+    assert len(summary.expected_folds(manifest["d1"])) == 6
+    assert len(summary.expected_folds(manifest["d1"], 5)) == 6
+    assert summary.collect(base, manifest, ["d1"], ["Ridge"])["rmse"] == {
+        "d1": {"Ridge": None}}
+    assert summary.collect(base, manifest, ["d1"], ["Ridge"],
+                           repeats=1)["rmse"] == {"d1": {"Ridge": 2.0}}
+    text = summary.summarize(base, repeats=1)
+    assert "(only the first 1 repeat)" in text
+    assert "uses the 1 datasets where every system has a result." in text
+    out = tmp_path / "t.md"
+    assert summary.main(["--root", str(tmp_path), "--repeats", "1",
+                         "--output", str(out)]) == 0
+    assert out.read_text(encoding="utf8") == text
+    with pytest.raises(SystemExit):
+        summary.main(["--root", str(tmp_path), "--repeats", "0"])

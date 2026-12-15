@@ -15,13 +15,15 @@
 
     python benchmarks/regression/summary.py
     python benchmarks/regression/summary.py --quick --output tables.md
+    python benchmarks/regression/summary.py --repeats 1
 
 Prints Markdown with four tables: the test RMSE of the EvoDAG configurations;
 the test RMSE of the configurations and the scikit-learn regressors together;
 the R² of the same systems; and their training seconds per training example.
 The score of a system on a dataset is the mean over every (repeat, fold) of
 the dataset's OpenML task, and only when every one of them has a result;
-otherwise the cell is ``-`` and the dataset is incomplete for that system. An
+otherwise the cell is ``-`` and the dataset is incomplete for that system
+(``--repeats N`` expects only the first N repeats of each task). An
 EvoDAG unit counts only with the expected number of members (30, or 3 with
 ``--quick``) and ``"interface": "sklearn"``; a fold with an ``error`` counts
 as missing.
@@ -77,9 +79,14 @@ def read_manifest(base):
         return {e["name"]: e for e in json.load(fpt)}
 
 
-def expected_folds(entry):
-    "The ``(repeat, fold)`` pairs of a manifest entry"
-    return [(r, f) for r in range(int(entry["n_repeats"]))
+def expected_folds(entry, repeats=None):
+    """The ``(repeat, fold)`` pairs of a manifest entry; only those of the
+    first ``repeats`` repeats when it is given (a review fix added after the
+    campaign of repeat 0, so that it can be summarised)."""
+    n_repeats = int(entry["n_repeats"])
+    if repeats is not None:
+        n_repeats = min(n_repeats, repeats)
+    return [(r, f) for r in range(n_repeats)
             for f in range(int(entry["n_folds"]))]
 
 
@@ -112,15 +119,15 @@ def mean_or_none(values):
     return float(sum(values)) / len(values)
 
 
-def collect(base, manifest, datasets, systems, quick=False):
+def collect(base, manifest, datasets, systems, quick=False, repeats=None):
     """``{measure: {dataset: {system: value or None}}}`` for the measures
     ``rmse``, ``r2`` and ``seconds`` (per training example): the mean over
     every fold of the dataset's task, ``None`` when a fold has no usable
     result (or the dataset is not in the manifest)."""
     tables = {m: {} for m in MEASURES}
     for dataset in datasets:
-        folds = (expected_folds(manifest[dataset]) if dataset in manifest
-                 else [])
+        folds = (expected_folds(manifest[dataset], repeats)
+                 if dataset in manifest else [])
         for m in MEASURES:
             tables[m][dataset] = {}
         for system in systems:
@@ -243,15 +250,19 @@ def found_datasets(base, quick=False):
     return sorted(p.name for p in results.iterdir() if p.is_dir())
 
 
-def summarize(base, quick=False):
-    "The Markdown of the four tables"
+def summarize(base, quick=False, repeats=None):
+    """The Markdown of the four tables (on the first ``repeats`` repeats of
+    each task when it is given)"""
     manifest = read_manifest(base)
     datasets = list(manifest)
     datasets += [d for d in found_datasets(base, quick) if d not in datasets]
     evodag = list(configs.CONFIGS)
     everything = evodag + list(configs.SKLEARN_NAMES)
-    tables = collect(base, manifest, datasets, everything, quick)
+    tables = collect(base, manifest, datasets, everything, quick, repeats)
     mean = "the mean over every repeat and fold of the dataset's OpenML task"
+    if repeats is not None:
+        mean += " (only the first %d repeat%s)" % (repeats,
+                                                  "" if repeats == 1 else "s")
     out = ["# Regression experiments on OpenML-CTR23", "",
            "EvoDAG systems are an ensemble of %d `EvoDAGRegressor` (the median "
            "of the members); the scikit-learn regressors have default "
@@ -290,12 +301,17 @@ def main(argv=None):
         description="Tables of the regression experiments.")
     parser.add_argument("--quick", action="store_true",
                         help="read the results of --quick runs")
+    parser.add_argument("--repeats", type=int, metavar="N",
+                        help="expect only the first N repeats of each task")
     parser.add_argument("--output", help="write the Markdown to this file")
     parser.add_argument("--root", help="experiments directory (default: "
                         "$%s or <repository>/experiments); the files are in "
                         "its regression subdirectory" % runner.ENV_ROOT)
     args = parser.parse_args(argv)
-    text = summarize(runner.resolve_base(args.root), args.quick)
+    if args.repeats is not None and args.repeats < 1:
+        parser.error("--repeats must be at least 1")
+    text = summarize(runner.resolve_base(args.root), args.quick,
+                     args.repeats)
     if args.output:
         Path(args.output).write_text(text, encoding="utf8")
     else:
