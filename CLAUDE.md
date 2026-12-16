@@ -91,8 +91,13 @@ Modules in the order the data flows; each is documented in the developer referen
   their data and results go to a directory named experiments at the repository root that git ignores.
   `benchmarks/regression/` holds the survey of regression benchmarks (`benchmarks/regression/README.md`, which
   chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
-  splits (`split(data, repeat, fold)` gives one fold); their data go to the regression subdirectory of the ignored
-  experiments directory.
+  splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the nine
+  regression configurations and the seventeen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
+  ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
+  `benchmarks/regression/submit.py` (the Slurm job arrays), `benchmarks/regression/summary.py` (the ranked Markdown
+  tables of RMSE, R² and training time) and `benchmarks/regression/compare.py` (EvoDAG in classification and in
+  regression, ranked among the systems of both tasks; it reads the stored results of both campaigns); their data and results go to the regression subdirectory
+  of the ignored experiments directory.
   `scripts/`: the PyPI version check.
 - `.github/workflows/`: `.github/workflows/test.yml`, `.github/workflows/website.yml`,
   `.github/workflows/publish-pypi.yml` and `.github/workflows/wheels.yml` (the same wheel build, without
@@ -115,6 +120,7 @@ quarto render website
 .venv/bin/python tests/golden/record.py --output /tmp/golden-check
 .venv/bin/python benchmarks/bench.py --output /tmp/bench.json
 .venv/bin/python benchmarks/ecj2022/submit.py --dry-run
+.venv/bin/python benchmarks/regression/submit.py --dry-run
 .venv/bin/python benchmarks/ecj2022/parity.py record --output /tmp/parity
 .venv/bin/python benchmarks/ecj2022/parity.py check --reference /tmp/parity
 .venv/bin/python scripts/check_package_versions.py
@@ -126,6 +132,8 @@ network). `website/figures/make_figures.py` needs Graphviz (`dot`); `scripts/che
 queries PyPI.
 The full campaign of the selection heuristics experiments is thousands of CPU hours on Slurm and is launched
 by the maintainer; the dry run prints the `sbatch` commands and writes nothing (it needs the prepared datasets).
+The same holds for the regression campaign (`benchmarks/regression/submit.py`, 216 000 members); its smoke run and
+the campaign are launched by the maintainer too.
 The parity check is the bit-level check for any change that claims to be an optimisation: record the reference before the
 change and check after it (about a minute and a half each).
 The benchmark takes about a minute; run it alone, and repeat it before trusting a difference
@@ -206,6 +214,6 @@ unless asked. The conda-forge feedstock is a separate repository.
   `tests/test_docs.py`,
   `tests/test_packaging.py`, `tests/test_public_api.py` and `tests/test_golden.py`. The selection
   schemes are in `tests/test_selection.py`, the optimisations in `tests/test_optimisations.py`,
-  and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`
-  and `tests/test_ecj2022_parity.py`.
+  and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`,
+  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py`, `tests/test_regression_compare.py` and `tests/test_ecj2022_parity.py`.
 - The package supports Python 3.11 or newer (`requires-python` in `pyproject.toml`).

@@ -4,7 +4,8 @@ Every experiment with EvoDAG so far is on classification (the 30 UCI problems of
 the selection heuristics article in `benchmarks/ecj2022/` and Rätsch's benchmark).
 This directory chooses a set of regression problems from the machine learning
 literature and makes it available locally, together with the train/test splits
-of its OpenML tasks. Nothing here runs EvoDAG.
+of its OpenML tasks, and runs EvoDAG and the scikit-learn regressors on it on
+a Slurm cluster (see "Running the experiments").
 
 ## Survey of regression benchmark collections
 
@@ -149,3 +150,586 @@ dataset but `wave_energy`, whose 49 counts all of them):
 | QSAR_fish_toxicity | 361621 | 908 | 6 | 0 | 0 | crossvalidation 10x10 | 4.064 | 1.455 |  |
 | cars | 361622 | 804 | 17 | 0 | 0 | crossvalidation 10x10 | 2.134e+04 | 9879 |  |
 | space_ga | 361623 | 3107 | 6 | 0 | 0 | crossvalidation 1x10 | -0.5762 | 0.198 |  |
+
+## Running the experiments
+
+Three scripts, modelled on those of `benchmarks/ecj2022/`, run EvoDAG and
+seventeen scikit-learn regressors on every repeat and fold of the 35 OpenML
+tasks. Nothing is launched by the tests; the campaign and the smoke run are
+submitted by the maintainer.
+
+### Configurations (`configs.py`)
+
+A configuration is the engine parameters that differ from
+`EvoDAG/conf/default_parameters_r.json`; `params_for(name, quick)` returns the
+whole `params` of `EvoDAGRegressor`: the regression file (without `seed` and
+`classifier`), then the configuration, then `QUICK` in quick mode. Every
+configuration has `time_limit` `None`, so no result depends on the speed of a
+node.
+
+| name | `selection` | `negative_selection` | `first_selection` | other keys |
+|---|---|---|---|---|
+| `default` | (none: tournaments on fitness) | (file) | (none) | `random_generations` 1 of the file |
+| `fit-fit` | `fitness` | true | `random` | `random_generations` 0 |
+| `rnd-rnd` | `random` | false | `random` | `random_generations` 0 |
+| `sim-rnd` | `cosine` | false | `random` | `random_generations` 0 |
+| `sim-fit` | `cosine` | true | `random` | `random_generations` 0 |
+| `prs-rnd` | `pearson` | false | `random` | `random_generations` 0 |
+| `prs-fit` | `pearson` | true | `random` | `random_generations` 0 |
+| `ads-rnd` | `angle` | false | `random` | `random_generations` 0 |
+| `ads-fit--fit` | `angle` | true | `fitness` | `random_generations` 0 |
+
+The selection configurations have `heuristic_functions` `"tailored"` (in
+regression, the sum) and `random_generations` 0, as in `benchmarks/ecj2022/`,
+so that the scheme acts from the first offspring. Novelty search is not
+implemented in regression and agreement compares predicted labels, so neither
+is here; the `-all` variants are left out to keep the campaign affordable.
+`QUICK` is `popsize` 50 and `early_stopping_rounds` 50 with 3 members instead
+of 30.
+
+The scikit-learn regressors (`SKLEARN`), with default parameters and
+`random_state=0` when they have one, each inside
+`Pipeline(StandardScaler(), regressor)`: LinearRegression, Ridge, Lasso,
+ElasticNet, BayesianRidge, KNeighbors, SVR, LinearSVR, DecisionTree,
+RandomForest, ExtraTrees, AdaBoost, GradientBoosting, HistGradientBoosting,
+MLP, SGD and PassiveAggressive. A regressor that the installed scikit-learn
+lacks is skipped, except PassiveAggressive: `PassiveAggressiveRegressor` is
+deprecated in scikit-learn 1.8 (its `FutureWarning` is silenced) and removed in
+1.10, and without it `run.py` fits the equivalent that the warning names,
+`SGDRegressor(loss="epsilon_insensitive", penalty=None, learning_rate="pa1",
+eta0=1.0)`; the JSON of every fold records the class that ran (`class`) and
+its parameters. EvoDAG gets the imputed `X` as is and `y` is never
+transformed; the missing values are imputed per fold by `split()` for every
+system.
+
+The regressors are the counterparts of the sixteen classifiers of the
+classification experiments (`SKLEARN` of `benchmarks/raetsch.py`), with the
+same names where there is one (`CLASSIFIER_COUNTERPARTS` in `configs.py`):
+
+| Classifier | Regressor |
+|---|---|
+| LogisticRegression | LinearRegression |
+| SGD | SGD (`SGDRegressor`) |
+| Perceptron | none |
+| PassiveAggressive | PassiveAggressive (`PassiveAggressiveRegressor`) |
+| SVC | SVR |
+| LinearSVC | LinearSVR |
+| KNeighbors | KNeighbors (`KNeighborsRegressor`) |
+| NearestCentroid | none |
+| GaussianNB | none |
+| BernoulliNB | none |
+| DecisionTree, RandomForest, ExtraTrees, AdaBoost, GradientBoosting, MLP | the `*Regressor` of each |
+
+Perceptron, NearestCentroid and the two naive Bayes classifiers have no
+regression counterpart in scikit-learn (they are defined by class labels:
+a hard threshold, the class centroids, the class-conditional densities).
+Ridge, Lasso, ElasticNet, BayesianRidge and HistGradientBoosting have no
+classifier in that list and are kept. SGD and PassiveAggressive were added
+after the campaign of repeat 0 and run on its folds on their own; they are
+last in `SKLEARN`, so the `--regressor-index` of the others did not change.
+
+### The unit (`run.py`)
+
+An EvoDAG unit is a dataset, a configuration, a repeat and a fold: an
+ensemble of 30 `EvoDAGRegressor` members (member `i` has `random_state=i`)
+trained on the training rows of `split(data, repeat, fold)`, combined as
+`EnsembleRegressor` does (the median of the finite member predictions). Each
+member is a process of its own (`fork`), `--workers` of them at a time, with
+one BLAS/OpenMP thread. RMSE on the test rows is the metric of record; MAE and
+R² are recorded too.
+
+```bash
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --config rnd-rnd --repeat 0 --fold 0 --quick --workers 3
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --config rnd-rnd --repeat 0 --fold 0 --workers 8 --keep-models
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --task-file TASKS.json --task-index 4 --members 30
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --regressors Ridge SVR
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --regressor-index 6 --repeats 1 --sklearn-timeout 2
+.venv/bin/python benchmarks/regression/run.py --dataset forest_fires --sklearn --repeat 0 --fold 0 --root DIR
+```
+
+The results are under the `regression` subdirectory of `--root` (else
+`$EVODAG_EXPERIMENTS`, else `experiments` at the root of the repository):
+
+- `results/<dataset>/<config>/r<repeat>-f<fold>/` (`results-quick/` with
+  `--quick`) holds, for each member, `member-<i>.npz` (`hy_test`, `hy_train`)
+  and `member-<i>.json` (seed, fit seconds, host, size, height, `max_rss_kb`),
+  written last: its presence means the member is done, so running a unit
+  again fits only the missing members, and a finished unit does nothing. A
+  failed member leaves `member-<i>.error.txt` and does not stop the others.
+  The models are stored only with `--keep-models` (`member-<i>.model.gz`):
+  about 216 000 member models would take hundreds of gigabytes.
+- When every member is done, `predictions.npz` (`y_test`, `hy`) and
+  `result.json` (`rmse`, `mae`, `r2` of the ensemble, `members_rmse_mean`, the
+  sum of the fit seconds, `n_train`, `n_test`, the parameters, the git commit
+  and the versions). A `result.json` whose `members` differs from the number
+  asked for (`--members`) is not a finished unit.
+- `--sklearn` runs the regressors (all, `--regressors NAME ...` or
+  `--regressor-index N`, the position in `SKLEARN`) on every fold that has no
+  result (`--repeats N`, `--repeat` and `--fold` restrict the folds):
+  `results/<dataset>/sklearn/<Name>/r<repeat>-f<fold>.json` (`rmse`, `mae`,
+  `r2`, `fit_seconds`) and `.npz` (`y_test`, `hy`). Each fit is a child
+  process limited by `--sklearn-timeout` hours (24 by default); an error or a
+  timeout is recorded in the JSON and the fold counts as done.
+
+`--task-file` and `--task-index` (default `$SLURM_ARRAY_TASK_ID`) read the
+unit from a task file of `submit.py`, a JSON list of `[config, repeat,
+fold]`.
+
+### Submitting (`submit.py`)
+
+```bash
+.venv/bin/python benchmarks/regression/submit.py --dry-run
+.venv/bin/python benchmarks/regression/submit.py --dry-run --smoke
+.venv/bin/python benchmarks/regression/submit.py --smoke
+.venv/bin/python benchmarks/regression/submit.py --repeats 1
+.venv/bin/python benchmarks/regression/submit.py
+.venv/bin/python benchmarks/regression/submit.py --datasets abalone kin8nm --configs default rnd-rnd --no-sklearn
+.venv/bin/python benchmarks/regression/submit.py --status
+.venv/bin/python benchmarks/regression/submit.py --wait 600
+```
+
+For each dataset, the pending EvoDAG units go into task files
+`logs/<dataset>.<stamp>-<k>.tasks.json` and are submitted as job arrays named
+`reg-<dataset>` of at most `--max-array` tasks (1000 by default; the
+cluster's `MaxArraySize` is 1001), one array per task file. A one-core array
+`reg-<dataset>-sklearn` (16 GB) has one task per regressor that misses a
+fold. An EvoDAG array asks for `workers` cores and `workers` times the memory
+of a member, `ceil(1.8 * 8 * popsize * n_train / 1e6) + 1500` MB with
+`n_train` the largest training part of the dataset's folds (the factor and
+the base of `benchmarks/ecj2022/`), and `workers = min(--max-workers,
+--max-mem-mb // member)`, at least one (and at most the 3 members in quick
+mode). `--max-parallel` limits the tasks of an array that run at the same
+time, `--sklearn-timeout` is passed to `run.py`, `--configs`, `--datasets`
+and `--repeats N` restrict what is submitted, `--quick` uses the quick
+parameters and `--no-sklearn` leaves the regressors out. Datasets go heaviest
+first; a dataset with jobs in the queue is skipped, and if `squeue` fails
+nothing is submitted. What is done is never submitted again, so running the
+same command again is always safe; every submission is appended to
+`logs/submissions.jsonl`. Without `sbatch` on the PATH only `--dry-run`
+works.
+
+- `--dry-run` writes and submits nothing: it prints every `sbatch` command
+  followed by its tasks, cores and memory.
+- `--smoke` is the five smallest datasets of the manifest (forest_fires,
+  student_performance_por, energy_efficiency, cars and QSAR_fish_toxicity),
+  in quick mode, repeat 0 and fold 0 only, every configuration and every
+  regressor: 45 EvoDAG units and 85 fits, minutes on the cluster.
+- `--status` prints, per dataset and configuration, the units finished,
+  partial, failed and missing, the folds of the regressors and the jobs in
+  the queue; `--wait SECONDS` submits nothing, waits until the queue has no
+  job of the campaign and prints one line of progress.
+
+### Cost
+
+The campaign has 9 configurations × 800 (repeat, fold) pairs = 7 200 EvoDAG
+units, that is 216 000 members, plus 17 regressors × 800 folds = 13 600
+scikit-learn fits; `--dry-run` prints 70 arrays (one EvoDAG array and one
+scikit-learn array per dataset; the 10 × 10 tasks have 900 units per array).
+Measured on the maintainer's login node (one core per member): the quick
+EvoDAG unit `--dataset forest_fires --config rnd-rnd --repeat 0 --fold 0
+--quick --workers 3` took 2.3 s wall-clock (0.1 s of fitting for its three
+members), and the scikit-learn unit with `--quick` on forest_fires (all 15
+regressors on its 100 folds, 1 500 fits) took 3 min 17 s, about 0.13 s per
+fit. *Estimate, not a measurement:* a full member uses popsize 4000 and early
+stopping after 4000 rounds without improvement, and its time grows with
+`n_train` and the length of the run, from minutes on the smallest datasets to
+hours on the largest (up to 64 800 training rows), so the campaign is of the
+order of tens of thousands of CPU hours; start with `--smoke`, then
+`--repeats 1` or a few `--datasets`, and read the `fit_seconds` of the first
+results before submitting the rest.
+
+## Summarising the results
+
+```bash
+.venv/bin/python benchmarks/regression/summary.py
+.venv/bin/python benchmarks/regression/summary.py --quick --output tables.md
+.venv/bin/python benchmarks/regression/summary.py --root DIR
+.venv/bin/python benchmarks/regression/summary.py --repeats 1
+```
+
+`summary.py` reads the results of `run.py` (those of `--quick` runs with
+`--quick`) and prints Markdown, or writes it to `--output`. The score of a
+system on a dataset is the mean over every (repeat, fold) of the dataset's
+OpenML task (only of its first N repeats with `--repeats N`), and only when
+every fold has a result, so systems are always compared on the same splits; otherwise the cell is `-` and the dataset is
+incomplete for that system. An EvoDAG unit counts only with the expected
+number of members (30, or 3 with `--quick`) and `"interface": "sklearn"`, and
+a scikit-learn fold with an `error` counts as missing. The four tables:
+
+1. the test RMSE of the nine EvoDAG configurations;
+2. the test RMSE of the configurations and the seventeen scikit-learn
+   regressors together;
+3. the test R² of the same systems (higher is better);
+4. their training seconds per training example (the sum over the members
+   for EvoDAG; rank 1 is the fastest).
+
+Each cell has the rank of the system on the dataset in parentheses: 1 plus
+the number of strictly better systems, so a tie shares the best rank. The
+columns are sorted by the average rank, computed on the datasets where every
+system of the table has a result; the others are listed as incomplete, and
+the Friedman test p-value over the complete datasets closes each table
+(scipy is optional; without it, or with fewer than 3 systems or 2 complete
+datasets, a sentence says that it is not computed). RMSE is never averaged
+across datasets, because its scale differs from one dataset to another; only
+the ranks are.
+
+## Results
+
+*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
+
+The campaign of repeat 0 was run on the cluster (three nodes of about 60 cores
+and 240 GB) with commit `f4d1df8` (every `result.json` records it, with
+`git_dirty` false). Scope: repeat 0 of every task (350 folds: 10 per dataset),
+the nine configurations of `configs.py` with 30 members per unit (3 150 units,
+94 500 members) and the seventeen scikit-learn regressors on the same folds
+(5 950 fits). Fifteen regressors ran with the campaign; SGD and
+PassiveAggressive, the counterparts of two classifiers of the classification
+experiments, were added afterwards and ran on the same 350 folds with commit
+`c214379` (every fold's JSON records it, with `git_dirty` false, and the
+classes `SGDRegressor` and `PassiveAggressiveRegressor`). Every unit and every
+fit finished, with no member error and no scikit-learn error, so the 35
+datasets are complete in every table. The other nine repeats of the five
+10 × 10-CV tasks are not run yet.
+
+- Wall time: submitted on 2026-12-14 at 15:42 and finished on 2026-12-15 at
+  15:01 (local time), about 23 h 20 min, after a smoke run (`--smoke`).
+- CPU time (the sum of `fit_seconds`): 2 965 hours for the EvoDAG members and
+  14.5 hours for the fifteen scikit-learn regressors of the campaign; 0.011
+  hours for SGD and 0.014 hours for PassiveAggressive (700 fits, submitted on
+  2026-12-16 as 35 one-core arrays).
+
+The tables were made with
+`.venv/bin/python benchmarks/regression/summary.py --repeats 1`. Average ranks
+over the 35 datasets, in the order the summary prints them, and the p-values
+of the Friedman test:
+
+#### RMSE of the EvoDAG configurations
+
+| system | average rank |
+|---|---:|
+| prs-fit | 3.83 |
+| sim-fit | 4.29 |
+| prs-rnd | 4.54 |
+| default | 4.77 |
+| sim-rnd | 4.89 |
+| ads-fit--fit | 5.20 |
+| rnd-rnd | 5.26 |
+| fit-fit | 5.83 |
+| ads-rnd | 6.37 |
+
+Friedman test p-value over the 35 complete datasets: 0.00417.
+
+#### RMSE of EvoDAG and the scikit-learn regressors
+
+| system | average rank |
+|---|---:|
+| HistGradientBoosting | 5.94 |
+| ExtraTrees | 6.91 |
+| RandomForest | 7.23 |
+| prs-fit | 7.57 |
+| sim-fit | 8.06 |
+| prs-rnd | 8.34 |
+| default | 8.51 |
+| sim-rnd | 8.66 |
+| GradientBoosting | 8.66 |
+| rnd-rnd | 9.03 |
+| ads-fit--fit | 9.09 |
+| fit-fit | 10.03 |
+| ads-rnd | 10.29 |
+| KNeighbors | 13.83 |
+| MLP | 16.23 |
+| DecisionTree | 16.29 |
+| BayesianRidge | 16.60 |
+| Ridge | 17.29 |
+| SVR | 17.40 |
+| LinearRegression | 17.97 |
+| AdaBoost | 19.17 |
+| SGD | 19.74 |
+| Lasso | 20.57 |
+| LinearSVR | 21.83 |
+| ElasticNet | 22.29 |
+| PassiveAggressive | 23.23 |
+
+Friedman test p-value over the 35 complete datasets: 4.86e-86.
+
+#### R² of EvoDAG and the scikit-learn regressors
+
+| system | average rank |
+|---|---:|
+| HistGradientBoosting | 6.03 |
+| ExtraTrees | 6.94 |
+| prs-fit | 7.40 |
+| RandomForest | 7.46 |
+| sim-fit | 7.97 |
+| prs-rnd | 8.29 |
+| sim-rnd | 8.54 |
+| default | 8.60 |
+| GradientBoosting | 8.71 |
+| rnd-rnd | 9.00 |
+| ads-fit--fit | 9.09 |
+| ads-rnd | 10.14 |
+| fit-fit | 10.26 |
+| KNeighbors | 13.80 |
+| MLP | 16.17 |
+| DecisionTree | 16.40 |
+| BayesianRidge | 16.54 |
+| SVR | 17.26 |
+| Ridge | 17.43 |
+| LinearRegression | 18.20 |
+| AdaBoost | 19.09 |
+| SGD | 19.71 |
+| Lasso | 20.63 |
+| LinearSVR | 21.57 |
+| ElasticNet | 21.86 |
+| PassiveAggressive | 23.63 |
+
+Friedman test p-value over the 35 complete datasets: 1.5e-85.
+
+#### Training time per training example
+
+| system | average rank |
+|---|---:|
+| PassiveAggressive | 2.40 |
+| SGD | 3.00 |
+| Ridge | 4.57 |
+| LinearRegression | 4.63 |
+| ElasticNet | 5.26 |
+| Lasso | 5.49 |
+| BayesianRidge | 5.91 |
+| KNeighbors | 6.77 |
+| LinearSVR | 8.09 |
+| DecisionTree | 10.23 |
+| AdaBoost | 11.86 |
+| HistGradientBoosting | 12.29 |
+| SVR | 12.97 |
+| GradientBoosting | 13.71 |
+| ExtraTrees | 14.29 |
+| RandomForest | 15.74 |
+| MLP | 15.80 |
+| rnd-rnd | 18.31 |
+| default | 19.66 |
+| fit-fit | 20.43 |
+| sim-rnd | 20.94 |
+| sim-fit | 21.60 |
+| prs-rnd | 22.60 |
+| prs-fit | 23.46 |
+| ads-rnd | 25.09 |
+| ads-fit--fit | 25.91 |
+
+Friedman test p-value over the 35 complete datasets: 2.13e-158.
+
+## Classification and regression
+
+*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
+
+`compare.py` puts the two campaigns side by side: the classification
+experiments of `benchmarks/ecj2022/` (macro-F1 on the test set) and the
+regression campaign of repeat 0 above (test RMSE). It reads the stored results
+of both and runs nothing.
+
+```bash
+.venv/bin/python benchmarks/regression/compare.py
+.venv/bin/python benchmarks/regression/compare.py --output compare.md --repeats 1 --root DIR
+```
+
+It ranks only the systems that exist in both tasks: the 8 EvoDAG
+configurations of both (`fit-fit`, `rnd-rnd`, `sim-rnd`, `sim-fit`, `prs-rnd`,
+`prs-fit`, `ads-rnd`, `ads-fit--fit`; regression's `default` has no
+classification counterpart and is left out) and the 12 scikit-learn
+algorithms with a counterpart in both (`CLASSIFIER_COUNTERPARTS`, shown as
+`Regressor / Classifier` when the names differ). It prints the rank analysis
+first, then the two analyses below. On every dataset the systems
+are ranked among themselves with the rule of the summaries (1 plus the number
+of strictly better systems), and the ranks are averaged over the datasets
+where all of them have a result: the 30 classification datasets and the 35
+regression datasets. `--repeats N` is passed to the regression summary
+(default 1), `--output` writes the Markdown to a file and `--root` is the
+experiments directory.
+
+The tasks differ in their datasets (30 UCI problems against 35 OpenML-CTR23
+problems), their metrics (macro-F1 against RMSE) and their protocols
+(classification uses the official split of a dataset or a stratified 70/30
+split, regression the 10 folds of repeat 0 of the OpenML cross-validation), so
+the ranks compare positions among the same algorithms, not scores.
+
+### Rank analysis: classification, regression and both tasks
+
+The first table of `compare.py` ranks the 20 common systems three times: in
+classification (30 datasets), in regression (35 datasets) and over the 65
+datasets of both tasks pooled. On every dataset the 20 systems are ranked by
+the metric of its task (macro-F1, higher is better; RMSE, lower is better),
+and the ranks are averaged; the place is 1 plus the number of systems with a
+lower average rank. The pooled ranking weighs every dataset the same, so
+regression (35 datasets) weighs slightly more than classification (30), and,
+as everywhere in this section, the ranks compare positions, not metric
+values. Its classification and regression columns are the same numbers as
+the table of the next subsection.
+
+| system | kind | classification average rank | classification place | regression average rank | regression place | both tasks average rank | both tasks place |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ExtraTrees | scikit-learn | 5.67 | 1 | 5.43 | 1 | 5.54 | 1 |
+| RandomForest | scikit-learn | 6.30 | 3 | 5.80 | 2 | 6.03 | 2 |
+| GradientBoosting | scikit-learn | 6.27 | 2 | 7.11 | 6 | 6.72 | 3 |
+| prs-fit | EvoDAG | 7.30 | 5 | 6.37 | 3 | 6.80 | 4 |
+| rnd-rnd | EvoDAG | 6.43 | 4 | 7.57 | 8 | 7.05 | 5 |
+| sim-fit | EvoDAG | 7.80 | 9 | 6.86 | 4 | 7.29 | 6 |
+| prs-rnd | EvoDAG | 7.77 | 8 | 7.06 | 5 | 7.38 | 7 |
+| sim-rnd | EvoDAG | 7.60 | 7 | 7.37 | 7 | 7.48 | 8 |
+| fit-fit | EvoDAG | 7.40 | 6 | 8.60 | 10 | 8.05 | 9 |
+| ads-fit--fit | EvoDAG | 9.43 | 12 | 7.63 | 9 | 8.46 | 10 |
+| ads-rnd | EvoDAG | 8.40 | 10 | 8.89 | 11 | 8.66 | 11 |
+| MLP | scikit-learn | 9.33 | 11 | 12.86 | 13 | 11.23 | 12 |
+| KNeighbors | scikit-learn | 11.90 | 14 | 11.23 | 12 | 11.54 | 13 |
+| DecisionTree | scikit-learn | 9.97 | 13 | 13.26 | 14 | 11.74 | 14 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 16 | 14.40 | 16 | 13.34 | 15 |
+| SVR / SVC | scikit-learn | 14.23 | 18 | 13.71 | 15 | 13.95 | 16 |
+| AdaBoost | scikit-learn | 13.93 | 17 | 15.31 | 17 | 14.68 | 17 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 15 | 17.03 | 19 | 14.71 | 18 |
+| SGD | scikit-learn | 16.60 | 19 | 15.57 | 18 | 16.05 | 19 |
+| PassiveAggressive | scikit-learn | 17.43 | 20 | 17.91 | 20 | 17.69 | 20 |
+
+- Classification: 30 datasets, Friedman test p-value 1.07e-31.
+- Regression: 35 datasets, Friedman test p-value 1.72e-56.
+- Both tasks: 65 datasets, Friedman test p-value 1.3e-91.
+
+Best EvoDAG configuration: classification `rnd-rnd` (place 4); regression `prs-fit` (place 3); both tasks `prs-fit` (place 4).
+
+In the pooled ranking the three tree ensembles take the first three places
+(ExtraTrees 5.54, RandomForest 6.03, GradientBoosting 6.72) and the eight
+EvoDAG configurations take places 4 to 11, from `prs-fit` (6.80) to `ads-rnd`
+(8.66), all of them ahead of the other nine scikit-learn algorithms (MLP,
+twelfth, has 11.23). The gap between GradientBoosting and `prs-fit` is 0.08
+of a rank, and the Friedman test, although it rejects equal ranks (p = 1.3e-91
+over the 65 datasets), says nothing about any pair, so places that differ by
+a fraction of a rank should not be read as real differences. `prs-fit` is
+the best EvoDAG configuration of the pooled ranking and of regression;
+`rnd-rnd` is the best in classification. The systems that move most between
+the classification and the regression rankings are LinearSVR / LinearSVC
+(place 15 to 19), GradientBoosting (2 to 6), `rnd-rnd` and `fit-fit` (4 to 8
+and 6 to 10), which rank worse in regression, and `sim-fit` (9 to 4),
+`ads-fit--fit` (12 to 9) and SVR / SVC (18 to 15), which rank better; the
+first and the last places (ExtraTrees and PassiveAggressive) are the same in
+the three rankings. These
+statements describe the stored results only; the reasons for the moves were
+not measured.
+
+### EvoDAG against the same competitors
+
+Average ranks among the 20 shared systems; the difference is regression minus
+classification (a negative difference is a better place in regression).
+
+| system | kind | classification average rank | regression average rank | difference |
+|---|---:|---:|---:|---:|
+| ExtraTrees | scikit-learn | 5.67 | 5.43 | -0.24 |
+| RandomForest | scikit-learn | 6.30 | 5.80 | -0.50 |
+| GradientBoosting | scikit-learn | 6.27 | 7.11 | +0.85 |
+| prs-fit | EvoDAG | 7.30 | 6.37 | -0.93 |
+| rnd-rnd | EvoDAG | 6.43 | 7.57 | +1.14 |
+| sim-fit | EvoDAG | 7.80 | 6.86 | -0.94 |
+| prs-rnd | EvoDAG | 7.77 | 7.06 | -0.71 |
+| sim-rnd | EvoDAG | 7.60 | 7.37 | -0.23 |
+| fit-fit | EvoDAG | 7.40 | 8.60 | +1.20 |
+| ads-fit--fit | EvoDAG | 9.43 | 7.63 | -1.80 |
+| ads-rnd | EvoDAG | 8.40 | 8.89 | +0.49 |
+| MLP | scikit-learn | 9.33 | 12.86 | +3.52 |
+| KNeighbors | scikit-learn | 11.90 | 11.23 | -0.67 |
+| DecisionTree | scikit-learn | 9.97 | 13.26 | +3.29 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 14.40 | +2.30 |
+| SVR / SVC | scikit-learn | 14.23 | 13.71 | -0.52 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 17.03 | +5.03 |
+| AdaBoost | scikit-learn | 13.93 | 15.31 | +1.38 |
+| SGD | scikit-learn | 16.60 | 15.57 | -1.03 |
+| PassiveAggressive | scikit-learn | 17.43 | 17.91 | +0.48 |
+
+Friedman test p-value: classification 1.07e-31; regression 1.72e-56.
+
+The best EvoDAG configuration of each task and the common algorithms with a
+better average rank:
+
+| task | best EvoDAG configuration | average rank | place | common algorithms above it |
+|---|---:|---:|---:|---:|
+| classification | rnd-rnd | 6.43 | 4 of 20 | 3 (ExtraTrees, GradientBoosting, RandomForest) |
+| regression | prs-fit | 6.37 | 3 of 20 | 2 (ExtraTrees, RandomForest) |
+
+### The shared configurations
+
+The 8 shared configurations ranked among themselves.
+
+| configuration | classification average rank | regression average rank |
+|---|---:|---:|
+| fit-fit | 3.73 | 5.29 |
+| rnd-rnd | 2.93 | 4.63 |
+| sim-rnd | 3.80 | 4.37 |
+| sim-fit | 3.97 | 3.86 |
+| prs-rnd | 4.23 | 4.09 |
+| prs-fit | 3.60 | 3.46 |
+| ads-rnd | 4.40 | 5.71 |
+| ads-fit--fit | 5.27 | 4.57 |
+
+Friedman test p-value: classification 0.0173; regression 0.00248.
+
+Agreement of the two orderings of the average ranks: Spearman's rho 0.167, Kendall's tau-b 0.143 (p-values: Spearman 0.693, Kendall 0.72).
+
+### Analysis
+
+Against the same twelve competitors, EvoDAG is in a similar place in both
+tasks. Its best configuration is fourth of 20 in classification (`rnd-rnd`,
+6.43) and third of 20 in regression (`prs-fit`, 6.37), and in both tasks the
+eight configurations occupy a block in the upper half of the table, between
+6.43 and 9.43 in classification and between 6.37 and 8.89 in regression. The
+tree ensembles lead in both tasks: ExtraTrees and RandomForest are above every
+EvoDAG configuration in classification and in regression. GradientBoosting is
+the competitor that changes side: in classification it is above all eight
+configurations, although only 0.16 ranks ahead of `rnd-rnd`, and in
+regression it falls behind three of them (`prs-fit`, `sim-fit`, `prs-rnd`).
+
+The remaining scikit-learn algorithms lose more ground than EvoDAG in
+regression. MLP, DecisionTree, LinearRegression / LogisticRegression and
+LinearSVR / LinearSVC rank between 2.3 and 5.0 places worse in regression
+than in classification, while the EvoDAG configurations move by at most 1.8
+places either way. In classification MLP (9.33) is ahead of `ads-fit--fit`
+(9.43); in regression every EvoDAG configuration is ahead of every
+scikit-learn algorithm except the three ensembles. The Friedman tests reject
+equal ranks among the 20 systems in both tasks (p = 1.07e-31 and 1.72e-56),
+but no pairwise test was run, so differences of a fraction of a rank, such as
+GradientBoosting against `rnd-rnd` in classification, should not be read as
+real differences.
+
+The configurations do not keep their order. Ranked among themselves, the
+Friedman test finds differences in both tasks (p = 0.0173 in classification
+and 0.00248 in regression), but the two orderings are almost unrelated:
+Spearman's rho is 0.167 and Kendall's tau-b 0.143, with p-values of 0.69 and
+0.72, so there is no evidence that the order in one task predicts the order
+in the other. What is consistent is at the ends of the order: `prs-fit` is
+second in classification and first in regression, and `ads-rnd` is seventh
+and eighth. What differs is the rest: `rnd-rnd` and `fit-fit`, first and third
+in classification, are sixth and seventh in regression, while `sim-fit` and
+`ads-fit--fit` move up from fifth and eighth to second and fifth. The spread
+of the average ranks among the eight configurations is small in both tasks
+(2.34 ranks in classification and 2.25 in regression), so these places rest on
+modest differences, and the regression results cover only repeat 0. The
+reasons for the change of order were not measured.
+
+## Status and next step
+
+The regression engine of this version of EvoDAG ignores `fitness_function`
+(the docstring of the parameter in `EvoDAG/base.py` says so: "Ignored in
+regression"). During the evolution it measures an individual with `-SAE`, the
+sum of absolute errors, on the training half (`fitness` in
+`EvoDAG/bagging_fitness.py`), and with `-RSE`, the relative squared error, on
+the validation half that drives the early stopping and chooses the final model
+(`fitness_vs` in the same file). The `"fitness_function": "ER"` of
+`EvoDAG/conf/default_parameters_r.json` only passes `assert_fitness_function`
+and has no effect. In classification the same configurable measure (macro-F1
+in these experiments) is used in training and in validation, so the two
+campaigns do not optimise in the same way.
+
+The results above (the sections Results and "Classification and regression")
+are therefore preliminary: they describe the current engine, not a regression
+EvoDAG that optimises one measure throughout.
+
+This line of work is closed at this point. The next step is to change EvoDAG
+so that in regression it takes the fitness measure as a parameter and uses
+that same measure in training and in validation, and then to run the
+regression experiments again with these scripts. Repeats 1 to 9 of the five
+10 × 10-CV tasks were not run and are left for that new campaign.
