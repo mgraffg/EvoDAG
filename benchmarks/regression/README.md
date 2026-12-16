@@ -379,15 +379,22 @@ The campaign of repeat 0 was run on the cluster (three nodes of about 60 cores
 and 240 GB) with commit `f4d1df8` (every `result.json` records it, with
 `git_dirty` false). Scope: repeat 0 of every task (350 folds: 10 per dataset),
 the nine configurations of `configs.py` with 30 members per unit (3 150 units,
-94 500 members) and the fifteen scikit-learn regressors on the same folds
-(5 250 fits). Every unit and every fit finished, with no member error and no
-scikit-learn error, so the 35 datasets are complete in every table. The other
-nine repeats of the five 10 × 10-CV tasks are not run yet.
+94 500 members) and the seventeen scikit-learn regressors on the same folds
+(5 950 fits). Fifteen regressors ran with the campaign; SGD and
+PassiveAggressive, the counterparts of two classifiers of the classification
+experiments, were added afterwards and ran on the same 350 folds with commit
+`c214379` (every fold's JSON records it, with `git_dirty` false, and the
+classes `SGDRegressor` and `PassiveAggressiveRegressor`). Every unit and every
+fit finished, with no member error and no scikit-learn error, so the 35
+datasets are complete in every table. The other nine repeats of the five
+10 × 10-CV tasks are not run yet.
 
 - Wall time: submitted on 2026-12-14 at 15:42 and finished on 2026-12-15 at
   15:01 (local time), about 23 h 20 min, after a smoke run (`--smoke`).
 - CPU time (the sum of `fit_seconds`): 2 965 hours for the EvoDAG members and
-  14.5 hours for the scikit-learn regressors.
+  14.5 hours for the fifteen scikit-learn regressors of the campaign; 0.011
+  hours for SGD and 0.014 hours for PassiveAggressive (700 fits, submitted on
+  2026-12-16 as 35 one-core arrays).
 
 The tables were made with
 `.venv/bin/python benchmarks/regression/summary.py --repeats 1`. Average ranks
@@ -414,91 +421,97 @@ Friedman test p-value over the 35 complete datasets: 0.00417.
 
 | system | average rank |
 |---|---:|
-| HistGradientBoosting | 5.80 |
-| ExtraTrees | 6.71 |
-| RandomForest | 7.03 |
-| prs-fit | 7.54 |
-| sim-fit | 8.03 |
-| prs-rnd | 8.31 |
-| default | 8.49 |
-| GradientBoosting | 8.51 |
-| sim-rnd | 8.63 |
-| rnd-rnd | 9.00 |
-| ads-fit--fit | 9.06 |
+| HistGradientBoosting | 5.94 |
+| ExtraTrees | 6.91 |
+| RandomForest | 7.23 |
+| prs-fit | 7.57 |
+| sim-fit | 8.06 |
+| prs-rnd | 8.34 |
+| default | 8.51 |
+| sim-rnd | 8.66 |
+| GradientBoosting | 8.66 |
+| rnd-rnd | 9.03 |
+| ads-fit--fit | 9.09 |
 | fit-fit | 10.03 |
-| ads-rnd | 10.26 |
-| KNeighbors | 13.40 |
-| MLP | 15.49 |
-| DecisionTree | 15.77 |
-| BayesianRidge | 16.51 |
-| SVR | 16.54 |
-| Ridge | 17.11 |
-| LinearRegression | 17.80 |
-| AdaBoost | 18.31 |
-| Lasso | 19.77 |
-| LinearSVR | 20.63 |
-| ElasticNet | 21.00 |
+| ads-rnd | 10.29 |
+| KNeighbors | 13.83 |
+| MLP | 16.23 |
+| DecisionTree | 16.29 |
+| BayesianRidge | 16.60 |
+| Ridge | 17.29 |
+| SVR | 17.40 |
+| LinearRegression | 17.97 |
+| AdaBoost | 19.17 |
+| SGD | 19.74 |
+| Lasso | 20.57 |
+| LinearSVR | 21.83 |
+| ElasticNet | 22.29 |
+| PassiveAggressive | 23.23 |
 
-Friedman test p-value over the 35 complete datasets: 3.4e-72.
+Friedman test p-value over the 35 complete datasets: 4.86e-86.
 
 #### R² of EvoDAG and the scikit-learn regressors
 
 | system | average rank |
 |---|---:|
-| HistGradientBoosting | 5.89 |
-| ExtraTrees | 6.71 |
-| RandomForest | 7.26 |
+| HistGradientBoosting | 6.03 |
+| ExtraTrees | 6.94 |
 | prs-fit | 7.40 |
-| sim-fit | 7.94 |
+| RandomForest | 7.46 |
+| sim-fit | 7.97 |
 | prs-rnd | 8.29 |
-| sim-rnd | 8.51 |
-| GradientBoosting | 8.57 |
+| sim-rnd | 8.54 |
 | default | 8.60 |
+| GradientBoosting | 8.71 |
 | rnd-rnd | 9.00 |
 | ads-fit--fit | 9.09 |
 | ads-rnd | 10.14 |
 | fit-fit | 10.26 |
-| KNeighbors | 13.40 |
-| MLP | 15.46 |
-| DecisionTree | 15.91 |
-| BayesianRidge | 16.43 |
-| SVR | 16.43 |
-| Ridge | 17.26 |
-| LinearRegression | 18.03 |
-| AdaBoost | 18.23 |
-| Lasso | 19.83 |
-| LinearSVR | 20.43 |
-| ElasticNet | 20.66 |
+| KNeighbors | 13.80 |
+| MLP | 16.17 |
+| DecisionTree | 16.40 |
+| BayesianRidge | 16.54 |
+| SVR | 17.26 |
+| Ridge | 17.43 |
+| LinearRegression | 18.20 |
+| AdaBoost | 19.09 |
+| SGD | 19.71 |
+| Lasso | 20.63 |
+| LinearSVR | 21.57 |
+| ElasticNet | 21.86 |
+| PassiveAggressive | 23.63 |
 
-Friedman test p-value over the 35 complete datasets: 6.2e-71.
+Friedman test p-value over the 35 complete datasets: 1.5e-85.
 
 #### Training time per training example
 
 | system | average rank |
 |---|---:|
-| Ridge | 2.94 |
-| LinearRegression | 3.06 |
-| ElasticNet | 3.63 |
-| Lasso | 3.83 |
-| BayesianRidge | 4.23 |
-| KNeighbors | 5.09 |
-| LinearSVR | 6.31 |
-| DecisionTree | 8.26 |
-| AdaBoost | 9.86 |
-| HistGradientBoosting | 10.29 |
-| SVR | 10.97 |
-| GradientBoosting | 11.71 |
-| ExtraTrees | 12.29 |
-| RandomForest | 13.74 |
-| MLP | 13.80 |
-| rnd-rnd | 16.31 |
-| default | 17.66 |
-| fit-fit | 18.43 |
-| sim-rnd | 18.94 |
-| sim-fit | 19.60 |
-| prs-rnd | 20.60 |
-| prs-fit | 21.46 |
-| ads-rnd | 23.09 |
-| ads-fit--fit | 23.91 |
+| PassiveAggressive | 2.40 |
+| SGD | 3.00 |
+| Ridge | 4.57 |
+| LinearRegression | 4.63 |
+| ElasticNet | 5.26 |
+| Lasso | 5.49 |
+| BayesianRidge | 5.91 |
+| KNeighbors | 6.77 |
+| LinearSVR | 8.09 |
+| DecisionTree | 10.23 |
+| AdaBoost | 11.86 |
+| HistGradientBoosting | 12.29 |
+| SVR | 12.97 |
+| GradientBoosting | 13.71 |
+| ExtraTrees | 14.29 |
+| RandomForest | 15.74 |
+| MLP | 15.80 |
+| rnd-rnd | 18.31 |
+| default | 19.66 |
+| fit-fit | 20.43 |
+| sim-rnd | 20.94 |
+| sim-fit | 21.60 |
+| prs-rnd | 22.60 |
+| prs-fit | 23.46 |
+| ads-rnd | 25.09 |
+| ads-fit--fit | 25.91 |
 
-Friedman test p-value over the 35 complete datasets: 3.71e-146.
+Friedman test p-value over the 35 complete datasets: 2.13e-158.
