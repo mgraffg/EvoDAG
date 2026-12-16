@@ -515,3 +515,131 @@ Friedman test p-value over the 35 complete datasets: 1.5e-85.
 | ads-fit--fit | 25.91 |
 
 Friedman test p-value over the 35 complete datasets: 2.13e-158.
+
+## Classification and regression
+
+`compare.py` puts the two campaigns side by side: the classification
+experiments of `benchmarks/ecj2022/` (macro-F1 on the test set) and the
+regression campaign of repeat 0 above (test RMSE). It reads the stored results
+of both and runs nothing.
+
+```bash
+.venv/bin/python benchmarks/regression/compare.py
+.venv/bin/python benchmarks/regression/compare.py --output compare.md --repeats 1 --root DIR
+```
+
+It ranks only the systems that exist in both tasks: the 8 EvoDAG
+configurations of both (`fit-fit`, `rnd-rnd`, `sim-rnd`, `sim-fit`, `prs-rnd`,
+`prs-fit`, `ads-rnd`, `ads-fit--fit`; regression's `default` has no
+classification counterpart and is left out) and the 12 scikit-learn
+algorithms with a counterpart in both (`CLASSIFIER_COUNTERPARTS`, shown as
+`Regressor / Classifier` when the names differ). On every dataset the systems
+are ranked among themselves with the rule of the summaries (1 plus the number
+of strictly better systems), and the ranks are averaged over the datasets
+where all of them have a result: the 30 classification datasets and the 35
+regression datasets. `--repeats N` is passed to the regression summary
+(default 1), `--output` writes the Markdown to a file and `--root` is the
+experiments directory.
+
+The tasks differ in their datasets (30 UCI problems against 35 OpenML-CTR23
+problems), their metrics (macro-F1 against RMSE) and their protocols
+(classification uses the official split of a dataset or a stratified 70/30
+split, regression the 10 folds of repeat 0 of the OpenML cross-validation), so
+the ranks compare positions among the same algorithms, not scores.
+
+### EvoDAG against the same competitors
+
+Average ranks among the 20 shared systems; the difference is regression minus
+classification (a negative difference is a better place in regression).
+
+| system | kind | classification average rank | regression average rank | difference |
+|---|---:|---:|---:|---:|
+| ExtraTrees | scikit-learn | 5.67 | 5.43 | -0.24 |
+| RandomForest | scikit-learn | 6.30 | 5.80 | -0.50 |
+| GradientBoosting | scikit-learn | 6.27 | 7.11 | +0.85 |
+| prs-fit | EvoDAG | 7.30 | 6.37 | -0.93 |
+| rnd-rnd | EvoDAG | 6.43 | 7.57 | +1.14 |
+| sim-fit | EvoDAG | 7.80 | 6.86 | -0.94 |
+| prs-rnd | EvoDAG | 7.77 | 7.06 | -0.71 |
+| sim-rnd | EvoDAG | 7.60 | 7.37 | -0.23 |
+| fit-fit | EvoDAG | 7.40 | 8.60 | +1.20 |
+| ads-fit--fit | EvoDAG | 9.43 | 7.63 | -1.80 |
+| ads-rnd | EvoDAG | 8.40 | 8.89 | +0.49 |
+| MLP | scikit-learn | 9.33 | 12.86 | +3.52 |
+| KNeighbors | scikit-learn | 11.90 | 11.23 | -0.67 |
+| DecisionTree | scikit-learn | 9.97 | 13.26 | +3.29 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 14.40 | +2.30 |
+| SVR / SVC | scikit-learn | 14.23 | 13.71 | -0.52 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 17.03 | +5.03 |
+| AdaBoost | scikit-learn | 13.93 | 15.31 | +1.38 |
+| SGD | scikit-learn | 16.60 | 15.57 | -1.03 |
+| PassiveAggressive | scikit-learn | 17.43 | 17.91 | +0.48 |
+
+Friedman test p-value: classification 1.07e-31; regression 1.72e-56.
+
+The best EvoDAG configuration of each task and the common algorithms with a
+better average rank:
+
+| task | best EvoDAG configuration | average rank | place | common algorithms above it |
+|---|---:|---:|---:|---:|
+| classification | rnd-rnd | 6.43 | 4 of 20 | 3 (ExtraTrees, GradientBoosting, RandomForest) |
+| regression | prs-fit | 6.37 | 3 of 20 | 2 (ExtraTrees, RandomForest) |
+
+### The shared configurations
+
+The 8 shared configurations ranked among themselves.
+
+| configuration | classification average rank | regression average rank |
+|---|---:|---:|
+| fit-fit | 3.73 | 5.29 |
+| rnd-rnd | 2.93 | 4.63 |
+| sim-rnd | 3.80 | 4.37 |
+| sim-fit | 3.97 | 3.86 |
+| prs-rnd | 4.23 | 4.09 |
+| prs-fit | 3.60 | 3.46 |
+| ads-rnd | 4.40 | 5.71 |
+| ads-fit--fit | 5.27 | 4.57 |
+
+Friedman test p-value: classification 0.0173; regression 0.00248.
+
+Agreement of the two orderings of the average ranks: Spearman's rho 0.167, Kendall's tau-b 0.143 (p-values: Spearman 0.693, Kendall 0.72).
+
+### Analysis
+
+Against the same twelve competitors, EvoDAG is in a similar place in both
+tasks. Its best configuration is fourth of 20 in classification (`rnd-rnd`,
+6.43) and third of 20 in regression (`prs-fit`, 6.37), and in both tasks the
+eight configurations occupy a block in the upper half of the table, between
+6.43 and 9.43 in classification and between 6.37 and 8.89 in regression. The
+tree ensembles lead in both tasks: ExtraTrees and RandomForest are above every
+EvoDAG configuration in classification and in regression. GradientBoosting is
+the competitor that changes side: in classification it is above all eight
+configurations, although only 0.16 ranks ahead of `rnd-rnd`, and in
+regression it falls behind three of them (`prs-fit`, `sim-fit`, `prs-rnd`).
+
+The remaining scikit-learn algorithms lose more ground than EvoDAG in
+regression. MLP, DecisionTree, LinearRegression / LogisticRegression and
+LinearSVR / LinearSVC rank between 2.3 and 5.0 places worse in regression
+than in classification, while the EvoDAG configurations move by at most 1.8
+places either way. In classification MLP (9.33) is ahead of `ads-fit--fit`
+(9.43); in regression every EvoDAG configuration is ahead of every
+scikit-learn algorithm except the three ensembles. The Friedman tests reject
+equal ranks among the 20 systems in both tasks (p = 1.07e-31 and 1.72e-56),
+but no pairwise test was run, so differences of a fraction of a rank, such as
+GradientBoosting against `rnd-rnd` in classification, should not be read as
+real differences.
+
+The configurations do not keep their order. Ranked among themselves, the
+Friedman test finds differences in both tasks (p = 0.0173 in classification
+and 0.00248 in regression), but the two orderings are almost unrelated:
+Spearman's rho is 0.167 and Kendall's tau-b 0.143, with p-values of 0.69 and
+0.72, so there is no evidence that the order in one task predicts the order
+in the other. What is consistent is at the ends of the order: `prs-fit` is
+second in classification and first in regression, and `ads-rnd` is seventh
+and eighth. What differs is the rest: `rnd-rnd` and `fit-fit`, first and third
+in classification, are sixth and seventh in regression, while `sim-fit` and
+`ads-fit--fit` move up from fifth and eighth to second and fifth. The spread
+of the average ranks among the eight configurations is small in both tasks
+(2.34 ranks in classification and 2.25 in regression), so these places rest on
+modest differences, and the regression results cover only repeat 0. The
+reasons for the change of order were not measured.
