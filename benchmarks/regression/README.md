@@ -533,7 +533,8 @@ configurations of both (`fit-fit`, `rnd-rnd`, `sim-rnd`, `sim-fit`, `prs-rnd`,
 `prs-fit`, `ads-rnd`, `ads-fit--fit`; regression's `default` has no
 classification counterpart and is left out) and the 12 scikit-learn
 algorithms with a counterpart in both (`CLASSIFIER_COUNTERPARTS`, shown as
-`Regressor / Classifier` when the names differ). On every dataset the systems
+`Regressor / Classifier` when the names differ). It prints the rank analysis
+first, then the two analyses below. On every dataset the systems
 are ranked among themselves with the rule of the summaries (1 plus the number
 of strictly better systems), and the ranks are averaged over the datasets
 where all of them have a result: the 30 classification datasets and the 35
@@ -546,6 +547,67 @@ problems), their metrics (macro-F1 against RMSE) and their protocols
 (classification uses the official split of a dataset or a stratified 70/30
 split, regression the 10 folds of repeat 0 of the OpenML cross-validation), so
 the ranks compare positions among the same algorithms, not scores.
+
+### Rank analysis: classification, regression and both tasks
+
+The first table of `compare.py` ranks the 20 common systems three times: in
+classification (30 datasets), in regression (35 datasets) and over the 65
+datasets of both tasks pooled. On every dataset the 20 systems are ranked by
+the metric of its task (macro-F1, higher is better; RMSE, lower is better),
+and the ranks are averaged; the place is 1 plus the number of systems with a
+lower average rank. The pooled ranking weighs every dataset the same, so
+regression (35 datasets) weighs slightly more than classification (30), and,
+as everywhere in this section, the ranks compare positions, not metric
+values. Its classification and regression columns are the same numbers as
+the table of the next subsection.
+
+| system | kind | classification average rank | classification place | regression average rank | regression place | both tasks average rank | both tasks place |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ExtraTrees | scikit-learn | 5.67 | 1 | 5.43 | 1 | 5.54 | 1 |
+| RandomForest | scikit-learn | 6.30 | 3 | 5.80 | 2 | 6.03 | 2 |
+| GradientBoosting | scikit-learn | 6.27 | 2 | 7.11 | 6 | 6.72 | 3 |
+| prs-fit | EvoDAG | 7.30 | 5 | 6.37 | 3 | 6.80 | 4 |
+| rnd-rnd | EvoDAG | 6.43 | 4 | 7.57 | 8 | 7.05 | 5 |
+| sim-fit | EvoDAG | 7.80 | 9 | 6.86 | 4 | 7.29 | 6 |
+| prs-rnd | EvoDAG | 7.77 | 8 | 7.06 | 5 | 7.38 | 7 |
+| sim-rnd | EvoDAG | 7.60 | 7 | 7.37 | 7 | 7.48 | 8 |
+| fit-fit | EvoDAG | 7.40 | 6 | 8.60 | 10 | 8.05 | 9 |
+| ads-fit--fit | EvoDAG | 9.43 | 12 | 7.63 | 9 | 8.46 | 10 |
+| ads-rnd | EvoDAG | 8.40 | 10 | 8.89 | 11 | 8.66 | 11 |
+| MLP | scikit-learn | 9.33 | 11 | 12.86 | 13 | 11.23 | 12 |
+| KNeighbors | scikit-learn | 11.90 | 14 | 11.23 | 12 | 11.54 | 13 |
+| DecisionTree | scikit-learn | 9.97 | 13 | 13.26 | 14 | 11.74 | 14 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 16 | 14.40 | 16 | 13.34 | 15 |
+| SVR / SVC | scikit-learn | 14.23 | 18 | 13.71 | 15 | 13.95 | 16 |
+| AdaBoost | scikit-learn | 13.93 | 17 | 15.31 | 17 | 14.68 | 17 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 15 | 17.03 | 19 | 14.71 | 18 |
+| SGD | scikit-learn | 16.60 | 19 | 15.57 | 18 | 16.05 | 19 |
+| PassiveAggressive | scikit-learn | 17.43 | 20 | 17.91 | 20 | 17.69 | 20 |
+
+- Classification: 30 datasets, Friedman test p-value 1.07e-31.
+- Regression: 35 datasets, Friedman test p-value 1.72e-56.
+- Both tasks: 65 datasets, Friedman test p-value 1.3e-91.
+
+Best EvoDAG configuration: classification `rnd-rnd` (place 4); regression `prs-fit` (place 3); both tasks `prs-fit` (place 4).
+
+In the pooled ranking the three tree ensembles take the first three places
+(ExtraTrees 5.54, RandomForest 6.03, GradientBoosting 6.72) and the eight
+EvoDAG configurations take places 4 to 11, from `prs-fit` (6.80) to `ads-rnd`
+(8.66), all of them ahead of the other nine scikit-learn algorithms (MLP,
+twelfth, has 11.23). The gap between GradientBoosting and `prs-fit` is 0.08
+of a rank, and the Friedman test, although it rejects equal ranks (p = 1.3e-91
+over the 65 datasets), says nothing about any pair, so places that differ by
+a fraction of a rank should not be read as real differences. `prs-fit` is
+the best EvoDAG configuration of the pooled ranking and of regression;
+`rnd-rnd` is the best in classification. The systems that move most between
+the classification and the regression rankings are LinearSVR / LinearSVC
+(place 15 to 19), GradientBoosting (2 to 6), `rnd-rnd` and `fit-fit` (4 to 8
+and 6 to 10), which rank worse in regression, and `sim-fit` (9 to 4),
+`ads-fit--fit` (12 to 9) and SVR / SVC (18 to 15), which rank better; the
+first and the last places (ExtraTrees and PassiveAggressive) are the same in
+the three rankings. These
+statements describe the stored results only; the reasons for the moves were
+not measured.
 
 ### EvoDAG against the same competitors
 

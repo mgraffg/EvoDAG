@@ -21,6 +21,8 @@ Reads the stored results of the classification experiments
 regression experiments (this directory, test RMSE,
 ``<experiments>/regression/results/``) and runs nothing. Two analyses:
 
+0. The rank analysis: the systems of both tasks (below) ranked in
+   classification, in regression and over the datasets of both tasks pooled.
 1. EvoDAG against the same competitors: on each task, the EvoDAG
    configurations that exist in both tasks and the scikit-learn algorithms
    that have a counterpart in both (``CLASSIFIER_COUNTERPARTS`` of
@@ -101,12 +103,45 @@ def common_pairs(counterparts=None):
 
 # -- statistics ------------------------------------------------------------
 
+def dataset_ranks(table, systems, higher_is_better):
+    """``{dataset: {system: rank}}`` on the datasets where every system of
+    ``systems`` has a number, ranking among them only with the rule of the
+    summaries (1 plus the number of strictly better systems)"""
+    sub = {d: {s: row.get(s) for s in systems} for d, row in table.items()}
+    return {d: summary.rank_row(sub[d], higher_is_better)
+            for d in summary.complete_datasets(sub, systems)}
+
+
+def mean_ranks(ranks, systems):
+    "The average rank of each system over the datasets of ``ranks``"
+    if not ranks:
+        return {s: None for s in systems}
+    return {s: sum(r[s] for r in ranks.values()) / len(ranks)
+            for s in systems}
+
+
 def average_ranks(table, systems, higher_is_better):
     """``(averages, complete)``: the average rank of each system over the
     datasets where all of them have a number, ranking among ``systems``
     only"""
-    sub = {d: {s: row.get(s) for s in systems} for d, row in table.items()}
-    return summary.average_ranks(sub, systems, higher_is_better)
+    ranks = dataset_ranks(table, systems, higher_is_better)
+    return mean_ranks(ranks, systems), list(ranks)
+
+
+def places(averages):
+    """The place of each system in the order of the average ranks: 1 plus
+    the number of systems with a strictly lower average (ties share it)"""
+    known = [v for v in averages.values() if v is not None]
+    return {s: None if v is None else 1 + sum(1 for w in known if w < v)
+            for s, v in averages.items()}
+
+
+def friedman_ranks(ranks, systems):
+    """Text of the Friedman p-value over the datasets of ``ranks`` (the test
+    ranks each dataset again, which gives the same statistic as the values:
+    the direction does not change it)"""
+    datasets = list(ranks)
+    return summary.friedman_pvalue(ranks, systems, datasets)
 
 
 def friedman(table, systems, datasets):
@@ -260,6 +295,64 @@ def analysis_competitors(cls, reg, shared, pairs):
     return "\n".join(out), cls_avg, reg_avg
 
 
+def analysis_three_rankings(cls, reg, shared, pairs):
+    """Markdown of the rank analysis of review fix-4 (added after the
+    review): the 20 common systems ranked in classification, in regression
+    and over the datasets of both tasks pooled, each dataset weighing the
+    same"""
+    systems = list(shared) + [label for label, _, _ in pairs]
+    cls_ranks = dataset_ranks(cls, systems, True)
+    reg_ranks = dataset_ranks(reg, systems, False)
+    # the datasets of the two tasks never share a name in the tables, but
+    # keep them apart anyway
+    both = {**{("classification", d): r for d, r in cls_ranks.items()},
+            **{("regression", d): r for d, r in reg_ranks.items()}}
+    rankings = [("classification", cls_ranks), ("regression", reg_ranks),
+                ("both tasks", both)]
+    averages = {name: mean_ranks(r, systems) for name, r in rankings}
+    place = {name: places(a) for name, a in averages.items()}
+    combined = averages["both tasks"]
+    ordered = sorted(systems, key=lambda s: (
+        combined[s] is None, combined[s] if combined[s] is not None else 0,
+        systems.index(s)))
+    rows = []
+    for s in ordered:
+        row = [s, "EvoDAG" if s in shared else "scikit-learn"]
+        for name, _ in rankings:
+            row += [fmt(averages[name][s]),
+                    "-" if place[name][s] is None else str(place[name][s])]
+        rows.append(row)
+    header = ["system", "kind"]
+    for name, _ in rankings:
+        header += ["%s average rank" % name, "%s place" % name]
+    out = ["## Rank analysis: classification, regression and both tasks", "",
+           "The %d common systems ranked on every dataset where all of them "
+           "have a result (macro-F1 in classification, higher is better; "
+           "test RMSE in regression, lower is better), and the average rank "
+           "and place (1 is best; ties share it) in classification, in "
+           "regression and over the datasets of both tasks pooled, every "
+           "dataset weighing the same; sorted by the combined rank. The "
+           "classification and regression columns are those of the next "
+           "table." % len(systems), "",
+           ecj_summary.markdown_table(header, rows), ""]
+    for name, ranks in rankings:
+        out.append("- %s: %d datasets, Friedman test p-value %s."
+                   % (name[0].upper() + name[1:], len(ranks),
+                      friedman_ranks(ranks, systems)))
+    best = []
+    for name, _ in rankings:
+        known = [s for s in shared if averages[name][s] is not None]
+        if known:
+            top = min(known, key=lambda s: (averages[name][s],
+                                            systems.index(s)))
+            best.append("%s `%s` (place %d)" % (name, top,
+                                                 place[name][top]))
+        else:
+            best.append("%s -" % name)
+    out += ["", "Best EvoDAG configuration: %s." % "; ".join(best)]
+    return "\n".join(out)
+
+
 def analysis_configurations(cls, reg, shared):
     "Markdown of the second analysis"
     cls_avg, cls_complete = average_ranks(cls, shared, True)
@@ -317,7 +410,8 @@ def compare(root=None, repeats=1):
                 "no counterpart: %s." % ", ".join("`%s`" % c
                                                   for c in left_out)]
     text, _, _ = analysis_competitors(cls, reg, shared, pairs)
-    out += ["", text, "", analysis_configurations(cls, reg, shared)]
+    out += ["", analysis_three_rankings(cls, reg, shared, pairs), "", text,
+            "", analysis_configurations(cls, reg, shared)]
     return "\n".join(out) + "\n"
 
 

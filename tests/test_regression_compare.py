@@ -150,7 +150,7 @@ def test_compare_on_synthetic_trees(tmp_path):
     assert rows["fit-fit"][0] == "EvoDAG"
     # the shared configurations keep opposite orders: rho -1
     assert "Spearman's rho -1.000, Kendall's tau-b -1.000" in text
-    assert text.count("Friedman test p-value") == 2
+    assert text.count("Friedman test p-value:") == 2  # the two analyses of fix-3
 
 
 def test_no_results(tmp_path, capsys):
@@ -177,3 +177,95 @@ def test_the_readme_names_the_script_and_its_options():
     for option in set(re.findall(r"--[a-z][a-z-]*", out)):
         if option != "--help":
             assert option in readme, option
+
+
+# -- the rank analysis of review fix-4 -------------------------------------
+
+def three_tables():
+    """2 classification and 3 regression datasets over the systems a, b, c
+    (c1 and r3 have a tie; r4 misses b)"""
+    cls = {"c1": {"a": 0.9, "b": 0.9, "c": 0.1},   # ranks 1, 1, 3
+           "c2": {"a": 0.1, "b": 0.5, "c": 0.9}}   # ranks 3, 2, 1
+    reg = {"r1": {"a": 1.0, "b": 2.0, "c": 3.0},   # ranks 1, 2, 3
+           "r2": {"a": 1.0, "b": 2.0, "c": 3.0},   # ranks 1, 2, 3
+           "r3": {"a": 5.0, "b": 1.0, "c": 1.0},   # ranks 3, 1, 1
+           "r4": {"a": 1.0, "b": None, "c": 2.0}}
+    return cls, reg
+
+
+def test_the_combined_rank_pools_the_datasets():
+    cls, reg = three_tables()
+    systems = ["a", "b", "c"]
+    cls_ranks = compare.dataset_ranks(cls, systems, True)
+    reg_ranks = compare.dataset_ranks(reg, systems, False)
+    assert list(reg_ranks) == ["r1", "r2", "r3"]  # r4 misses b
+    pooled = {**{("c", d): r for d, r in cls_ranks.items()},
+              **{("r", d): r for d, r in reg_ranks.items()}}
+    combined = compare.mean_ranks(pooled, systems)
+    # the mean of the 5 per-dataset ranks ...
+    assert combined["a"] == pytest.approx((1 + 3 + 1 + 1 + 3) / 5)
+    assert combined["b"] == pytest.approx((1 + 2 + 2 + 2 + 1) / 5)
+    # ... not the mean of the two task averages
+    cls_avg = compare.mean_ranks(cls_ranks, systems)
+    reg_avg = compare.mean_ranks(reg_ranks, systems)
+    assert combined["a"] != pytest.approx((cls_avg["a"] + reg_avg["a"]) / 2)
+    assert compare.mean_ranks({}, systems) == {s: None for s in systems}
+
+
+def test_places_follow_the_averages_and_ties_share():
+    assert compare.places({"a": 2.0, "b": 1.0, "c": 2.0, "d": 3.5,
+                           "e": None}) == {"a": 2, "b": 1, "c": 2, "d": 4,
+                                           "e": None}
+
+
+def test_the_analysis_table(monkeypatch):
+    cls, reg = three_tables()
+    text = compare.analysis_three_rankings(cls, reg, ["a"],
+                                           [("b", "b", "b"), ("c", "c", "c")])
+    rows = {line.split("|")[1].strip(): [x.strip() for x in
+                                         line.split("|")[2:-1]]
+            for line in text.splitlines() if line.startswith("| ")
+            and not line.startswith("| system")}
+    # a: classification 2.00 (2), regression 1.67 (1), both 1.80
+    assert rows["a"] == ["EvoDAG", "2.00", "2", "1.67", "1", "1.80", "2"]
+    assert rows["b"][5:] == ["1.60", "1"]
+    assert "- Classification: 2 datasets" in text
+    assert "- Regression: 3 datasets" in text
+    assert "- Both tasks: 5 datasets" in text
+    assert ("Best EvoDAG configuration: classification `a` (place 2); "
+            "regression `a` (place 1); both tasks `a` (place 2).") in text
+    # the combined order sorts the rows
+    order = [line.split("|")[1].strip() for line in text.splitlines()
+             if line.startswith("| ") and not line.startswith("| system")]
+    assert order == ["b", "a", "c"]
+
+
+def test_the_combined_friedman_uses_every_pooled_dataset(monkeypatch):
+    stats = pytest.importorskip("scipy.stats")
+    cls, reg = three_tables()
+    systems = ["a", "b", "c"]
+    pooled = {**{("c", d): r for d, r in
+                 compare.dataset_ranks(cls, systems, True).items()},
+              **{("r", d): r for d, r in
+                 compare.dataset_ranks(reg, systems, False).items()}}
+    _, p = stats.friedmanchisquare(*[[pooled[d][s] for d in pooled]
+                                     for s in systems])
+    assert compare.friedman_ranks(pooled, systems) == "%.3g" % p
+    seen = []
+    original = compare.summary.friedman_pvalue
+    monkeypatch.setattr(compare.summary, "friedman_pvalue",
+                        lambda t, s, d: seen.append(len(d)) or original(
+                            t, s, d))
+    compare.analysis_three_rankings(cls, reg, ["a"],
+                                    [("b", "b", "b"), ("c", "c", "c")])
+    assert seen == [2, 3, 5]
+
+
+def test_the_rank_analysis_comes_first_and_handles_no_results(tmp_path):
+    text = compare.compare(str(tmp_path))
+    assert text.index("## Rank analysis") < text.index(
+        "## EvoDAG against the same competitors")
+    assert "- Both tasks: 0 datasets, Friedman test p-value not computed" \
+        in text
+    assert "Best EvoDAG configuration: classification -; regression -; " \
+           "both tasks -." in text
