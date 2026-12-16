@@ -230,7 +230,7 @@ def test_smoke_selection(tmp_path, monkeypatch, capsys, no_queue):
             "%s:r0-f0" % c for c in configs.CONFIGS))
     for command in commands[1::2]:
         assert "--quick --sklearn --repeat 0 --fold 0 " in command
-        assert "--array=0-14 " in command
+        assert "--array=0-%d " % (len(REGRESSORS) - 1) in command
 
 
 def test_dry_run_writes_nothing(tmp_path, capsys, no_queue):
@@ -385,9 +385,10 @@ def test_status(tmp_path, monkeypatch, capsys):
         in out
     assert "rnd-rnd           0/2 finished, 0 partial, 1 failed, 1 missing" \
         in out
-    assert "1/30 regressor folds" in out
+    n = len(configs.SKLEARN_NAMES)
+    assert "1/%d regressor folds" % (2 * n) in out
     assert ("total: 1/8 units finished, 1 partial, 1 failed, 5 missing; "
-            "1/60 regressor folds; 2 jobs") in out
+            "1/%d regressor folds; 2 jobs" % (4 * n)) in out
 
 
 def test_wait(tmp_path, monkeypatch, capsys):

@@ -92,7 +92,7 @@ Modules in the order the data flows; each is documented in the developer referen
   `benchmarks/regression/` holds the survey of regression benchmarks (`benchmarks/regression/README.md`, which
   chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
   splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the nine
-  regression configurations and the fifteen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
+  regression configurations and the seventeen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
   ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
   `benchmarks/regression/submit.py` (the Slurm job arrays) and `benchmarks/regression/summary.py` (the ranked Markdown
   tables of RMSE, R² and training time); their data and results go to the regression subdirectory

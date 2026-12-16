@@ -140,10 +140,67 @@ def test_every_configuration_fits_a_regressor():
 
 
 def test_the_scikit_learn_regressors():
-    assert len(configs.SKLEARN) == 15
-    assert len(set(configs.SKLEARN_NAMES)) == 15
+    assert len(configs.SKLEARN) == 17
+    assert len(set(configs.SKLEARN_NAMES)) == 17
     assert configs.SKLEARN_NAMES[0] == "LinearRegression"
     assert "MLP" in configs.SKLEARN_NAMES
+    # the two added by review fix-2 are last: the positions of the 15 that
+    # ran in the campaign of repeat 0 do not change
+    assert configs.SKLEARN_NAMES[15:] == ["SGD", "PassiveAggressive"]
+
+
+def test_every_classifier_with_a_counterpart_has_its_regressor():
+    """The regressors include the counterpart of every scikit-learn
+    classifier of the classification experiments (review fix-2)"""
+    spec = importlib.util.spec_from_file_location(
+        "raetsch_for_regression_test", ROOT / "benchmarks" / "raetsch.py")
+    raetsch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(raetsch)
+    classifiers = [name for name, _, _ in raetsch.SKLEARN]
+    assert set(configs.CLASSIFIER_COUNTERPARTS) == set(classifiers)
+    without = sorted(c for c, r in configs.CLASSIFIER_COUNTERPARTS.items()
+                     if r is None)
+    assert without == ["BernoulliNB", "GaussianNB", "NearestCentroid",
+                       "Perceptron"]
+    for classifier, regressor in configs.CLASSIFIER_COUNTERPARTS.items():
+        if regressor is not None:
+            assert regressor in configs.SKLEARN_NAMES, classifier
+    # the regressors with no classifier in the list
+    assert sorted(set(configs.SKLEARN_NAMES) - set(
+        configs.CLASSIFIER_COUNTERPARTS.values())) == [
+        "BayesianRidge", "ElasticNet", "HistGradientBoosting", "Lasso",
+        "Ridge"]
+
+
+def test_the_new_regressors_fit_without_warnings(base):
+    pytest.importorskip("sklearn")
+    import warnings
+    data = runner.load_data(base, "toy")
+    X_train, X_test, y_train, _ = datasets.split(data, 0, 0)
+    for name, cls in (("SGD", "SGDRegressor"),
+                      ("PassiveAggressive", "PassiveAggressiveRegressor")):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            estimator = runner.make_regressor(name)
+            with runner.quiet_deprecation():
+                estimator.fit(X_train, y_train)
+        assert runner.regressor_class(estimator) == cls
+        assert estimator.steps[-1][1].random_state == 0
+        assert estimator.predict(X_test).shape == (len(X_test),)
+
+
+def test_the_fallback_of_a_removed_regressor(monkeypatch):
+    pytest.importorskip("sklearn")
+    import sklearn.linear_model as linear_model
+    monkeypatch.delattr(linear_model, "PassiveAggressiveRegressor",
+                        raising=False)
+    estimator = runner.make_regressor("PassiveAggressive")
+    regressor = estimator.steps[-1][1]
+    assert runner.regressor_class(estimator) == "SGDRegressor"
+    params = regressor.get_params()
+    assert (params["loss"], params["penalty"], params["learning_rate"],
+            params["eta0"], params["random_state"]) == (
+        "epsilon_insensitive", None, "pa1", 1.0, 0)
 
 
 # -- measures and locations ------------------------------------------------
@@ -385,6 +442,9 @@ def test_sklearn_unit_resumes_per_fold(base):
             record = json.loads((directory / ("r%d-f%d.json" % (r, f)))
                                 .read_text())
             assert record["regressor"] == name
+            assert record["class"] == {
+                "Ridge": "Ridge", "DecisionTree": "DecisionTreeRegressor"}[name]
+            assert record["params"]["random_state"] == "0"
             assert (record["repeat"], record["fold"]) == (r, f)
             assert "hy" not in record and record["fit_seconds"] >= 0
             assert "scikit-learn" in record["environment"]
@@ -431,7 +491,7 @@ def test_sklearn_selection_on_the_command_line(base, capsys):
                      "Nothing", "--root", root])
     with pytest.raises(SystemExit):
         runner.main(["--dataset", "toy", "--sklearn", "--regressor-index",
-                     "15", "--root", root])
+                     "17", "--root", root])
     capsys.readouterr()
 
 

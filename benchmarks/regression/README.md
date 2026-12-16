@@ -154,7 +154,7 @@ dataset but `wave_energy`, whose 49 counts all of them):
 ## Running the experiments
 
 Three scripts, modelled on those of `benchmarks/ecj2022/`, run EvoDAG and
-fifteen scikit-learn regressors on every repeat and fold of the 35 OpenML
+seventeen scikit-learn regressors on every repeat and fold of the 35 OpenML
 tasks. Nothing is launched by the tests; the campaign and the smoke run are
 submitted by the maintainer.
 
@@ -191,10 +191,42 @@ The scikit-learn regressors (`SKLEARN`), with default parameters and
 `random_state=0` when they have one, each inside
 `Pipeline(StandardScaler(), regressor)`: LinearRegression, Ridge, Lasso,
 ElasticNet, BayesianRidge, KNeighbors, SVR, LinearSVR, DecisionTree,
-RandomForest, ExtraTrees, AdaBoost, GradientBoosting, HistGradientBoosting and
-MLP. A regressor that the installed scikit-learn lacks is skipped. EvoDAG gets
-the imputed `X` as is and `y` is never transformed; the missing values are
-imputed per fold by `split()` for every system.
+RandomForest, ExtraTrees, AdaBoost, GradientBoosting, HistGradientBoosting,
+MLP, SGD and PassiveAggressive. A regressor that the installed scikit-learn
+lacks is skipped, except PassiveAggressive: `PassiveAggressiveRegressor` is
+deprecated in scikit-learn 1.8 (its `FutureWarning` is silenced) and removed in
+1.10, and without it `run.py` fits the equivalent that the warning names,
+`SGDRegressor(loss="epsilon_insensitive", penalty=None, learning_rate="pa1",
+eta0=1.0)`; the JSON of every fold records the class that ran (`class`) and
+its parameters. EvoDAG gets the imputed `X` as is and `y` is never
+transformed; the missing values are imputed per fold by `split()` for every
+system.
+
+The regressors are the counterparts of the sixteen classifiers of the
+classification experiments (`SKLEARN` of `benchmarks/raetsch.py`), with the
+same names where there is one (`CLASSIFIER_COUNTERPARTS` in `configs.py`):
+
+| Classifier | Regressor |
+|---|---|
+| LogisticRegression | LinearRegression |
+| SGD | SGD (`SGDRegressor`) |
+| Perceptron | none |
+| PassiveAggressive | PassiveAggressive (`PassiveAggressiveRegressor`) |
+| SVC | SVR |
+| LinearSVC | LinearSVR |
+| KNeighbors | KNeighbors (`KNeighborsRegressor`) |
+| NearestCentroid | none |
+| GaussianNB | none |
+| BernoulliNB | none |
+| DecisionTree, RandomForest, ExtraTrees, AdaBoost, GradientBoosting, MLP | the `*Regressor` of each |
+
+Perceptron, NearestCentroid and the two naive Bayes classifiers have no
+regression counterpart in scikit-learn (they are defined by class labels:
+a hard threshold, the class centroids, the class-conditional densities).
+Ridge, Lasso, ElasticNet, BayesianRidge and HistGradientBoosting have no
+classifier in that list and are kept. SGD and PassiveAggressive were added
+after the campaign of repeat 0 and run on its folds on their own; they are
+last in `SKLEARN`, so the `--regressor-index` of the others did not change.
 
 ### The unit (`run.py`)
 
@@ -281,7 +313,7 @@ works.
 - `--smoke` is the five smallest datasets of the manifest (forest_fires,
   student_performance_por, energy_efficiency, cars and QSAR_fish_toxicity),
   in quick mode, repeat 0 and fold 0 only, every configuration and every
-  regressor: 45 EvoDAG units and 75 fits, minutes on the cluster.
+  regressor: 45 EvoDAG units and 85 fits, minutes on the cluster.
 - `--status` prints, per dataset and configuration, the units finished,
   partial, failed and missing, the folds of the regressors and the jobs in
   the queue; `--wait SECONDS` submits nothing, waits until the queue has no
@@ -290,7 +322,7 @@ works.
 ### Cost
 
 The campaign has 9 configurations × 800 (repeat, fold) pairs = 7 200 EvoDAG
-units, that is 216 000 members, plus 15 regressors × 800 folds = 12 000
+units, that is 216 000 members, plus 17 regressors × 800 folds = 13 600
 scikit-learn fits; `--dry-run` prints 70 arrays (one EvoDAG array and one
 scikit-learn array per dataset; the 10 × 10 tasks have 900 units per array).
 Measured on the maintainer's login node (one core per member): the quick
@@ -325,7 +357,7 @@ number of members (30, or 3 with `--quick`) and `"interface": "sklearn"`, and
 a scikit-learn fold with an `error` counts as missing. The four tables:
 
 1. the test RMSE of the nine EvoDAG configurations;
-2. the test RMSE of the configurations and the fifteen scikit-learn
+2. the test RMSE of the configurations and the seventeen scikit-learn
    regressors together;
 3. the test R² of the same systems (higher is better);
 4. their training seconds per training example (the sum over the members

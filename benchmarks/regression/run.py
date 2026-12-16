@@ -50,6 +50,7 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
 
 import argparse  # noqa: E402
+import contextlib  # noqa: E402
 import gzip  # noqa: E402
 import importlib  # noqa: E402
 import importlib.util  # noqa: E402
@@ -63,6 +64,7 @@ import subprocess  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 import traceback  # noqa: E402
+import warnings  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import numpy as np  # noqa: E402
@@ -472,17 +474,40 @@ def make_regressor(name):
     ``None`` if the installed scikit-learn lacks the regressor."""
     for label, module, cls in SKLEARN:
         if label == name:
+            kwargs = {}
             try:
-                klass = getattr(importlib.import_module(module), cls)
                 from sklearn.pipeline import make_pipeline
                 from sklearn.preprocessing import StandardScaler
+                klass = getattr(importlib.import_module(module), cls)
             except (ImportError, AttributeError):
-                return None
-            estimator = klass()
+                if name not in configs.FALLBACK:
+                    return None
+                module, cls, kwargs = configs.FALLBACK[name]
+                try:
+                    klass = getattr(importlib.import_module(module), cls)
+                except (ImportError, AttributeError):
+                    return None
+            with quiet_deprecation():
+                estimator = klass(**kwargs)
             if "random_state" in estimator.get_params():
                 estimator.set_params(random_state=0)
             return make_pipeline(StandardScaler(), estimator)
     raise ValueError("unknown regressor %r" % name)
+
+
+@contextlib.contextmanager
+def quiet_deprecation():
+    """A context that hides the ``FutureWarning`` of a deprecated class
+    (``PassiveAggressiveRegressor`` in scikit-learn 1.8 and 1.9)."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=FutureWarning,
+                                message=r"Class \w+ is deprecated")
+        yield
+
+
+def regressor_class(estimator):
+    "The class name of the regressor of a pipeline of ``make_regressor``"
+    return type(estimator.steps[-1][1]).__name__
 
 
 def available_regressors(names=None):
@@ -498,11 +523,15 @@ def _fit_regressor(name, base, dataset, repeat, fold, conn):
                                                      fold)
         estimator = make_regressor(name)
         t0 = time.perf_counter()
-        estimator.fit(X_train, y_train)
+        with quiet_deprecation():
+            estimator.fit(X_train, y_train)
         t1 = time.perf_counter()
         hy = np.asarray(estimator.predict(X_test), dtype=np.float64)
         t2 = time.perf_counter()
-        result = {"rmse": rmse(y_test, hy), "mae": mae(y_test, hy),
+        result = {"class": regressor_class(estimator),
+                  "params": {k: repr(v) for k, v in
+                             estimator.steps[-1][1].get_params().items()},
+                  "rmse": rmse(y_test, hy), "mae": mae(y_test, hy),
                   "r2": r2(y_test, hy), "fit_seconds": t1 - t0,
                   "fit_seconds_per_sample": (t1 - t0) / len(y_train),
                   "predict_seconds": t2 - t1,

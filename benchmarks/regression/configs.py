@@ -91,8 +91,33 @@ SKLEARN = [
     ("HistGradientBoosting", "sklearn.ensemble",
      "HistGradientBoostingRegressor"),
     ("MLP", "sklearn.neural_network", "MLPRegressor"),
+    # the regression counterparts of two classifiers of benchmarks/raetsch.py,
+    # added by a review fix after the campaign of repeat 0 (last, so that the
+    # --regressor-index of the others does not change)
+    ("SGD", "sklearn.linear_model", "SGDRegressor"),
+    ("PassiveAggressive", "sklearn.linear_model",
+     "PassiveAggressiveRegressor"),
 ]
 SKLEARN_NAMES = [name for name, _, _ in SKLEARN]
+
+# classifier of benchmarks/raetsch.py -> its regressor in SKLEARN, or None
+# when scikit-learn has no regression counterpart
+CLASSIFIER_COUNTERPARTS = {
+    "LogisticRegression": "LinearRegression", "SGD": "SGD",
+    "Perceptron": None, "PassiveAggressive": "PassiveAggressive",
+    "SVC": "SVR", "LinearSVC": "LinearSVR", "KNeighbors": "KNeighbors",
+    "NearestCentroid": None, "GaussianNB": None, "BernoulliNB": None,
+    "DecisionTree": "DecisionTree", "RandomForest": "RandomForest",
+    "ExtraTrees": "ExtraTrees", "AdaBoost": "AdaBoost",
+    "GradientBoosting": "GradientBoosting", "MLP": "MLP"}
+# what replaces a regressor that the installed scikit-learn no longer has:
+# (module, class, parameters); PassiveAggressiveRegressor is deprecated in
+# scikit-learn 1.8 and removed in 1.10, which names this equivalent
+FALLBACK = {
+    "PassiveAggressive": ("sklearn.linear_model", "SGDRegressor",
+                          dict(loss="epsilon_insensitive", penalty=None,
+                               learning_rate="pa1", eta0=1.0)),
+}
 
 
 def regression_file():
