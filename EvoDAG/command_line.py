@@ -744,7 +744,9 @@ class CommandLineUtils(CommandLine):
 
             l = a.most_common()
             if len(l):
-                if len(PARAMS[K]) <= 2:
+                if isinstance(l[0][0], tuple):
+                    return [list(l[0][0]), l[0][1]]
+                elif len(PARAMS[K]) <= 2:
                     return l[0]
                 elif isinstance(l[0][0], str_type):
                     return l[0]
@@ -772,6 +774,9 @@ class CommandLineUtils(CommandLine):
                 for k, v in l.items():
                     if k not in params:
                         continue
+                    # input_functions is a list in classification; count it as a tuple
+                    if isinstance(v, list):
+                        v = tuple(v)
                     params[k][v] += 1
             with open(self.data.output_file, 'w') as fpt:
                 fpt.write(json.dumps({k: most_common(k, v) for k, v

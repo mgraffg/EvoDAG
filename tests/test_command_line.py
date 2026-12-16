@@ -618,6 +618,26 @@ def test_utils_params_stats():
     default_nargs()
 
 
+def test_utils_params_stats_classification(tmp_path):
+    """In classification ``input_functions`` is a list; it is counted and written as one."""
+    import json
+    from EvoDAG.command_line import params, utils
+    fname = training_set()
+    cache = str(tmp_path / 'cache.evodag')
+    output = str(tmp_path / 'stats.json')
+    sys.argv = ['EvoDAG', '-C', '--parameters', cache,
+                '-p3', '-e1', '-r3', fname]
+    params()
+    sys.argv = ['EvoDAG', '-P', '-o', output, cache]
+    utils()
+    os.unlink(fname)
+    default_nargs()
+    with open(output) as fpt:
+        stats = json.load(fpt)
+    value, count = stats['input_functions']
+    assert isinstance(value, list) and 1 <= count <= 3
+
+
 def test_model_fitness_vs():
     import os
     from EvoDAG.command_line import params, train, utils
