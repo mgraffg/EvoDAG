@@ -172,20 +172,37 @@ def test_every_classifier_with_a_counterpart_has_its_regressor():
         "Ridge"]
 
 
-def test_the_new_regressors_fit_without_warnings(base):
-    pytest.importorskip("sklearn")
+@pytest.mark.parametrize("removed", [False, True])
+def test_the_new_regressors_fit_without_warnings(base, monkeypatch, removed):
+    # review fix-6: the class of PassiveAggressive depends on the installed
+    # scikit-learn (PassiveAggressiveRegressor is removed in 1.10, and then
+    # the fallback SGDRegressor runs); the test runs both situations
+    sk = pytest.importorskip("sklearn")
     import warnings
+    import sklearn.linear_model as linear_model
+    if removed:
+        monkeypatch.delattr(linear_model, "PassiveAggressiveRegressor",
+                            raising=False)
+    has_pa = hasattr(linear_model, "PassiveAggressiveRegressor")
     data = runner.load_data(base, "toy")
     X_train, X_test, y_train, _ = datasets.split(data, 0, 0)
-    for name, cls in (("SGD", "SGDRegressor"),
-                      ("PassiveAggressive", "PassiveAggressiveRegressor")):
+    expected = {"SGD": "SGDRegressor",
+                "PassiveAggressive": ("PassiveAggressiveRegressor" if has_pa
+                                      else "SGDRegressor")}
+    for name, cls in expected.items():
         with warnings.catch_warnings():
             warnings.simplefilter("error", FutureWarning)
             estimator = runner.make_regressor(name)
             with runner.quiet_deprecation():
                 estimator.fit(X_train, y_train)
-        assert runner.regressor_class(estimator) == cls
-        assert estimator.steps[-1][1].random_state == 0
+        assert runner.regressor_class(estimator) == cls, sk.__version__
+        regressor = estimator.steps[-1][1]
+        assert regressor.random_state == 0
+        if name == "PassiveAggressive" and not has_pa:
+            params = regressor.get_params()
+            assert (params["loss"], params["penalty"],
+                    params["learning_rate"], params["eta0"]) == (
+                "epsilon_insensitive", None, "pa1", 1.0)
         assert estimator.predict(X_test).shape == (len(X_test),)
 
 
