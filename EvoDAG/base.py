@@ -29,6 +29,8 @@ from .utils import tonparray
 from .function_selection import FunctionSelection
 from .naive_bayes import NaiveBayes as NB
 from .bagging_fitness import BaggingFitness, mask_mul
+from .bagging_fitness import CLASSIFICATION_FITNESS, REGRESSION_FITNESS
+import warnings
 import time
 import importlib
 import inspect
@@ -125,9 +127,16 @@ class EvoDAG(object):
         instead of by tournament on fitness (default 0). Key
         ``random_generations`` (0).
     fitness_function : str, optional
-        Fitness in classification (default ``"macro-F1"``); the options are
-        described in the Parameters page of the user guide. Ignored in
-        regression. Key ``fitness_function``.
+        The measure used as fitness on the training part and on the
+        validation part. In classification the default is ``"macro-F1"``
+        and the options are described in the Parameters page of the user
+        guide. In regression it is ``"RSE"`` (relative squared error, the
+        default) or ``"RAE"`` (relative absolute error); a classification
+        measure (for example ``"ER"``) is replaced by ``"RSE"`` with a
+        ``UserWarning``, and a regression measure in classification raises
+        ``ValueError``. ``None`` (the default) selects the default of the
+        task. Key ``fitness_function`` (``"macro-F1"`` in the
+        classification file, ``"RSE"`` in the regression one).
     orthogonal_selection : bool, optional
         Choose the arguments of the sum, Naive Bayes and Centroid by the
         smallest agreement with the first argument (default false). Not a key
@@ -235,7 +244,7 @@ class EvoDAG(object):
                  number_tries_feasible_ind=30, time_limit=None,
                  unique_individuals=True, classifier=True,
                  labels=None, all_inputs=False, random_generations=0,
-                 fitness_function='macro-F1', orthogonal_selection=False, orthogonal_dot_selection=False,
+                 fitness_function=None, orthogonal_selection=False, orthogonal_dot_selection=False,
                  min_density=0.8, multiple_outputs=False, function_selection=True,
                  fs_tournament_size=2, finite=True, pr_variable=0.33,
                  share_inputs=False, input_functions=None, F1_index=-1,
@@ -247,7 +256,8 @@ class EvoDAG(object):
         self._first_selection = first_selection
         self._heuristic_functions = heuristic_functions
         self._remove_raw_inputs = remove_raw_inputs
-        self._fitness_function = fitness_function
+        self._fitness_function = self._check_fitness_function(fitness_function,
+                                                              classifier)
         self._bagging_fitness = BaggingFitness(base=self)
         generations = np.inf if generations is None else generations
         self._pr_variable = pr_variable
@@ -309,6 +319,31 @@ class EvoDAG(object):
         self._extras = kwargs
         if self._time_limit is not None:
             self._logger.info('Time limit: %0.2f' % self._time_limit)
+
+    @staticmethod
+    def _check_fitness_function(fitness_function, classifier):
+        """The fitness function for the task: the default when it is ``None``.
+
+        In classification the default is ``"macro-F1"`` and a regression
+        measure raises ``ValueError``. In regression the default is
+        ``"RSE"``; a classification measure is replaced by ``"RSE"`` with a
+        ``UserWarning``. Unknown names are rejected by ``BaggingFitness``.
+        """
+        if classifier:
+            if fitness_function is None:
+                return 'macro-F1'
+            if fitness_function in REGRESSION_FITNESS:
+                raise ValueError("fitness_function %r is a regression measure; "
+                                 "use it with classifier=False" % fitness_function)
+            return fitness_function
+        if fitness_function is None:
+            return 'RSE'
+        if fitness_function in CLASSIFICATION_FITNESS:
+            warnings.warn("fitness_function %r is a classification measure; "
+                          "the regression uses 'RSE'" % fitness_function,
+                          UserWarning, stacklevel=3)
+            return 'RSE'
+        return fitness_function
 
     def _set_input_functions(self, input_functions):
         if input_functions is not None:
@@ -433,14 +468,16 @@ class EvoDAG(object):
         elif self._tr_fraction < 1:
             for i in range(self._number_tries_feasible_ind):
                 self._bagging_fitness.set_regression_mask(v)
-                flag = self._bagging_fitness.test_regression_mask(v)
-                if flag:
+                msg = self._bagging_fitness.regression_mask_ok(v)
+                if msg is None:
                     break
-            if not flag:
-                msg = "Unsuitable validation set (RSE: average equals zero)"
+            if msg is not None:
                 raise RuntimeError(msg)
         else:
             self._mask = 1.0
+            msg = self._bagging_fitness.regression_mask_ok(v, validation=False)
+            if msg is not None:
+                raise RuntimeError(msg)
         self._ytr = mask_mul(v, self._mask)
         self._y = v
 

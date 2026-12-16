@@ -19,6 +19,21 @@ from .utils import tonparray
 from .cython_utils import fitness_SAE, Score
 
 
+CLASSIFICATION_FITNESS = ('ER', 'macro-F1', 'BER', 'macro-Precision',
+                          'DotF1', 'DotRecall', 'DotPrecision',
+                          'DotRecallDotPrecision', 'F1',
+                          'RecallDotPrecision', 'macro-RecallF1',
+                          'accDotMacroF1',
+                          'accuracy', 'g_recall_precision',
+                          'g_precision', 'a_precision', 'g_recall',
+                          'g_g_recall_precision', 'g_F1', 'a_F1')
+"Names of the fitness functions of classification."
+
+REGRESSION_FITNESS = ('RSE', 'RAE')
+"""Names of the fitness functions of regression, the relative squared error
+(the default) and the relative absolute error."""
+
+
 def mask_mul(a, mask):
     "``a * mask``; the mask is an array or the scalar 1.0 (no validation set)"
     if isinstance(mask, np.ndarray):
@@ -33,16 +48,14 @@ class BaggingFitness(object):
         self.assert_fitness_function()
 
     def assert_fitness_function(self):
-        """Check that the fitness function of the base object is one of the supported ones."""
+        """Check that the fitness function of the base object is one of the supported ones.
+
+        The names are those of ``CLASSIFICATION_FITNESS`` and
+        ``REGRESSION_FITNESS``; the engine checks that the name matches the
+        task.
+        """
         base = self._base
-        assert base._fitness_function in ['ER', 'macro-F1', 'BER', 'macro-Precision',
-                                          'DotF1', 'DotRecall', 'DotPrecision',
-                                          'DotRecallDotPrecision', 'F1',
-                                          'RecallDotPrecision', 'macro-RecallF1',
-                                          'accDotMacroF1',
-                                          'accuracy', 'g_recall_precision',
-                                          'g_precision', 'a_precision', 'g_recall',
-                                          'g_g_recall_precision', 'g_F1', 'a_F1']
+        assert base._fitness_function in CLASSIFICATION_FITNESS + REGRESSION_FITNESS
 
     @property
     def nclasses(self):
@@ -198,6 +211,65 @@ class BaggingFitness(object):
         b = au.sq_sum(x + -au.sum(x) / x.shape[0])
         return b != 0
 
+    def test_regression_mask_tr(self, v):
+        """Test whether the denominator of the fitness on the training part differs from zero.
+
+        It is false when the target is constant on the training part, where
+        the relative error (RSE or RAE) would not be defined.
+        """
+        base = self._base
+        return self._regression_denominator(v, base._mask) != 0
+
+    def regression_mask_ok(self, v, validation=True):
+        """Whether the current mask gives a training and a validation part on which the fitness is defined.
+
+        Returns ``None`` when the parts are suitable and the error message
+        otherwise. The validation part is tested first, and only when
+        ``validation`` is true (the engine passes false when ``tr_fraction``
+        is 1 with a single output).
+        """
+        base = self._base
+        if validation and not self.test_regression_mask(v):
+            return "Unsuitable validation set (RSE: average equals zero)"
+        if not self.test_regression_mask_tr(v):
+            return "Unsuitable training set (%s: the target is constant on it)" % base._fitness_function
+        return None
+
+    def _regression_denominator(self, y, m):
+        """Denominator of the relative error of the target y on the training part m (1 inside, 0 outside).
+
+        It is the spread of ``y`` around its mean on the examples of the
+        part: the sum of the squared deviations for RSE, of their absolute
+        values for RAE. ``m`` may be the scalar 1.0 (no validation part).
+        """
+        y = np.asarray(y, dtype=float)
+        if isinstance(m, np.ndarray):
+            y = y[np.flatnonzero(m)]
+        if y.shape[0] == 0:
+            return 0.0
+        y = np.ascontiguousarray(y)
+        d = y + -au.sum(y) / y.shape[0]
+        if self._base._fitness_function == 'RAE':
+            return au.sum(np.fabs(d))
+        return au.sq_sum(d)
+
+    def _regression_denominators_tr(self):
+        """Denominators of the training part, one per output, computed once per mask."""
+        base = self._base
+        mask = base._mask
+        y = base._y
+        if not isinstance(mask, list):
+            mask = [mask]
+            y = [y]
+        cache = getattr(self, '_den_tr_cache', None)
+        if (cache is not None and len(cache[0]) == len(mask) and
+                all(a is b for a, b in zip(cache[0], mask)) and
+                all(a is b for a, b in zip(cache[1], y))):
+            return cache[2]
+        den = [self._regression_denominator(_y, _m) for _y, _m in zip(y, mask)]
+        self._den_tr_cache = (list(mask), list(y), den)
+        return den
+
     def multiple_outputs_regression(self, v):
         """Set the targets and masks of the base object for a regression with multiple outputs."""
         base = self._base
@@ -210,11 +282,10 @@ class BaggingFitness(object):
             _v = np.array(_v, dtype=float)
             for _ in range(base._number_tries_feasible_ind):
                 self.set_regression_mask(_v)
-                flag = self.test_regression_mask(_v)
-                if flag:
+                msg = self.regression_mask_ok(_v, validation=True)
+                if msg is None:
                     break
-            if not flag:
-                msg = "Unsuitable validation set (RSE: average equals zero)"
+            if msg is not None:
                 raise RuntimeError(msg)
             mask.append(base._mask)
             ytr.append(_v * base._mask)
@@ -232,7 +303,14 @@ class BaggingFitness(object):
             pass
 
     def fitness(self, v):
-        "Fitness function in the training set"
+        """Fitness function in the training set.
+
+        In regression it is minus the relative error chosen by
+        ``fitness_function`` on the training part, averaged over the outputs:
+        RSE (default), ``sum((y - hy)**2) / sum((y - mean(y))**2)``, or RAE,
+        ``sum(|y - hy|) / sum(|y - mean(y)|)``, with the sums and the mean
+        over the examples of the training part.
+        """
         base = self._base
         if base._classifier:
             if base._multiple_outputs:
@@ -315,15 +393,29 @@ class BaggingFitness(object):
             else:
                 v.fitness = -au.SSE(base._ytr, mask_mul(v.hy, base._mask))
         else:
+            # minus the relative error (RSE or RAE) on the training part
+            error = au.SAE if base._fitness_function == 'RAE' else au.SSE
+            den = self._regression_denominators_tr()
             if base._multiple_outputs:
-                _ = np.mean([au.SAE(a, au.mul(b, c)) for a, b, c in zip(base._ytr, v.hy, base._mask)])
+                _ = np.mean([error(a, au.mul(b, c)) / d
+                             for a, b, c, d in zip(base._ytr, v.hy, base._mask, den)])
                 v.fitness = - _
             else:
-                v.fitness = -au.SAE(base._ytr, mask_mul(v.hy, base._mask))
+                v.fitness = -error(base._ytr, mask_mul(v.hy, base._mask)) / den[0]
 
     def fitness_vs(self, v):
-        """Fitness function in the validation set
-        In classification it uses BER and RSE in regression"""
+        """Fitness function in the validation set.
+
+        In classification it is the measure of ``fitness_function`` computed
+        by ``fitness`` on the validation part. In regression it is minus the
+        relative error chosen by ``fitness_function`` on the validation part,
+        ``RSE`` (default) or ``RAE``, averaged over the outputs. The formula
+        of RSE is the one the validation fitness has always had, and RAE is
+        its absolute-error analogue: with ``m`` the validation mask and
+        ``x = y * m``, the error between ``x`` and ``hy * m`` is divided by
+        the spread of ``x`` around ``sum(x) / len(x)``, taken over all the
+        entries (the zeros outside the part included).
+        """
         base = self._base
         if base._classifier:
             if base._multiple_outputs:
@@ -358,8 +450,12 @@ class BaggingFitness(object):
                 m = np.fabs(_mask - 1)
                 x = au.mul(_y, m)
                 y = au.mul(_hy, m)
-                a = au.SSE(x, y)
-                b = au.sq_sum(x + -au.sum(x) / x.shape[0])
+                if base._fitness_function == 'RAE':
+                    a = au.SAE(x, y)
+                    b = au.sum(np.fabs(x + -au.sum(x) / x.shape[0]))
+                else:
+                    a = au.SSE(x, y)
+                    b = au.sq_sum(x + -au.sum(x) / x.shape[0])
                 fit.append(-a / b)
             v.fitness_vs = np.mean(fit)
 

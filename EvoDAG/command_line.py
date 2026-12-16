@@ -22,6 +22,7 @@ import EvoDAG as evodag
 from EvoDAG import EvoDAG
 from .utils import tonparray
 from .utils import Inputs
+from .bagging_fitness import REGRESSION_FITNESS
 import time
 import gzip
 import json
@@ -350,6 +351,12 @@ class CommandLineParams(CommandLine):
                         'heuristic_functions', 'orthogonal_selection',
                         'negative_selection'):
                 params.pop(key, None)
+            # the measures of the space are those of classification; the
+            # regression search samples the regression measures only (RSE
+            # unless one was fixed)
+            ff = [x for x in params.get('fitness_function', [])
+                  if x in REGRESSION_FITNESS]
+            params['fitness_function'] = ff if len(ff) else ['RSE']
         self.if_type_contraint(params)
         parameters = self.data.parameters
         if parameters is None:

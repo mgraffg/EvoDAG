@@ -416,11 +416,14 @@ def test_regressor_params():
     params()
     os.unlink(fname)
     with open('cache.evodag') as fpt:
-        a = json.loads(fpt.read())[0]
+        records = json.loads(fpt.read())
+    a = records[0]
     assert 'classifier' in a
     assert not a['classifier']
     assert a['popsize'] == 3
     assert a['early_stopping_rounds'] == 1
+    # the regression search samples regression measures only
+    assert {r['fitness_function'] for r in records} == {'RSE'}
     os.unlink('cache.evodag')
     default_nargs()
     

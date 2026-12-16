@@ -733,3 +733,8 @@ so that in regression it takes the fitness measure as a parameter and uses
 that same measure in training and in validation, and then to run the
 regression experiments again with these scripts. Repeats 1 to 9 of the five
 10 × 10-CV tasks were not run and are left for that new campaign.
+
+As of EvoDAG 0.20.0 the regression engine takes the measure from
+`fitness_function`, `"RSE"` (the default) or `"RAE"`, and uses it on the
+training and on the validation half; the results above were produced with the
+old behaviour (`-SAE` in training, `-RSE` in validation).

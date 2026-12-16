@@ -85,7 +85,7 @@ def test_default_files():
     regression = load("default_parameters_r.json")
     for key in SELECTION_KEYS:
         assert key not in regression, key
-    assert regression["fitness_function"] == "ER"
+    assert regression["fitness_function"] == "RSE"
     space = load("parameter_values.json")
     for key in ("selection", "first_selection", "heuristic_functions",
                 "negative_selection", "fitness_function"):

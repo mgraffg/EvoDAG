@@ -44,7 +44,10 @@ Modules in the order the data flows; each is documented in the developer referen
   predicted labels of its outputs (`labels`, read by the agreement heuristic); the cache is dropped whenever
   `hy` is replaced or released and it is not part of a stored model.
 - **`EvoDAG/bagging_fitness.py`.** The training/validation split (`tr_fraction`), the masks and
-  the fitness on each part. A fit is deterministic for a fixed `seed`.
+  the fitness on each part. A fit is deterministic for a fixed `seed`. In regression
+  `fitness_function` is `"RSE"` (default) or `"RAE"`, the same measure on the training and the
+  validation parts; the engine replaces a classification name given in regression by `"RSE"` with
+  a `UserWarning`.
 - **`EvoDAG/model.py`.** `Model` (the nodes the early stopping individual depends on, with their
   weights), `Ensemble` and `EvoDAGE` (members with seeds `seed`, `seed + 1`, ...; classes by
   majority vote, median for `decision_function`). `EvoDAGE.fit` returns an `Ensemble`.

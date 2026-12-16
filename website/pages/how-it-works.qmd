@@ -84,7 +84,7 @@ Offspring are discarded, and a new one is drawn, if their semantics are not fini
 
 ### Fitness
 
-For classification the default fitness is the macro-averaged F1 score (the mean over the classes of the F1 of each class). Macro-F1 gives every class the same weight, so a classifier cannot score well by ignoring the classes with few examples, which is what happens with the accuracy when the classes are imbalanced. For regression the fitness on the training part is minus the sum of absolute errors. `fitness_function` selects other measures for classification (accuracy, macro F1, precision and recall variants).
+For classification the default fitness is the macro-averaged F1 score (the mean over the classes of the F1 of each class). Macro-F1 gives every class the same weight, so a classifier cannot score well by ignoring the classes with few examples, which is what happens with the accuracy when the classes are imbalanced. For regression the default fitness is minus the relative squared error (RSE), the sum of squared errors divided by the sum of the squared deviations of the target from its mean. `fitness_function` selects other measures: for classification accuracy, precision and recall variants, and for regression the relative absolute error (RAE). The same measure is used on the training part and on the validation part.
 
 ## Early stopping and the validation split
 
