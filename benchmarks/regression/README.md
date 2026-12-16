@@ -375,6 +375,8 @@ the ranks are.
 
 ## Results
 
+*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
+
 The campaign of repeat 0 was run on the cluster (three nodes of about 60 cores
 and 240 GB) with commit `f4d1df8` (every `result.json` records it, with
 `git_dirty` false). Scope: repeat 0 of every task (350 folds: 10 per dataset),
@@ -517,6 +519,8 @@ Friedman test p-value over the 35 complete datasets: 1.5e-85.
 Friedman test p-value over the 35 complete datasets: 2.13e-158.
 
 ## Classification and regression
+
+*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
 
 `compare.py` puts the two campaigns side by side: the classification
 experiments of `benchmarks/ecj2022/` (macro-F1 on the test set) and the
@@ -705,3 +709,27 @@ of the average ranks among the eight configurations is small in both tasks
 (2.34 ranks in classification and 2.25 in regression), so these places rest on
 modest differences, and the regression results cover only repeat 0. The
 reasons for the change of order were not measured.
+
+## Status and next step
+
+The regression engine of this version of EvoDAG ignores `fitness_function`
+(the docstring of the parameter in `EvoDAG/base.py` says so: "Ignored in
+regression"). During the evolution it measures an individual with `-SAE`, the
+sum of absolute errors, on the training half (`fitness` in
+`EvoDAG/bagging_fitness.py`), and with `-RSE`, the relative squared error, on
+the validation half that drives the early stopping and chooses the final model
+(`fitness_vs` in the same file). The `"fitness_function": "ER"` of
+`EvoDAG/conf/default_parameters_r.json` only passes `assert_fitness_function`
+and has no effect. In classification the same configurable measure (macro-F1
+in these experiments) is used in training and in validation, so the two
+campaigns do not optimise in the same way.
+
+The results above (the sections Results and "Classification and regression")
+are therefore preliminary: they describe the current engine, not a regression
+EvoDAG that optimises one measure throughout.
+
+This line of work is closed at this point. The next step is to change EvoDAG
+so that in regression it takes the fitness measure as a parameter and uses
+that same measure in training and in validation, and then to run the
+regression experiments again with these scripts. Repeats 1 to 9 of the five
+10 × 10-CV tasks were not run and are left for that new campaign.
