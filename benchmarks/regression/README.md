@@ -375,115 +375,117 @@ the ranks are.
 
 ## Results
 
-*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
-
 The campaign of repeat 0 was run on the cluster (three nodes of about 60 cores
-and 240 GB) with commit `f4d1df8` (every `result.json` records it, with
-`git_dirty` false). Scope: repeat 0 of every task (350 folds: 10 per dataset),
-the nine configurations of `configs.py` with 30 members per unit (3 150 units,
-94 500 members) and the seventeen scikit-learn regressors on the same folds
-(5 950 fits). Fifteen regressors ran with the campaign; SGD and
+and 240 GB) with commit `32058f3`, EvoDAG 0.20.0, whose regression engine uses
+`fitness_function` `"RSE"` (the default of `default_parameters_r.json`) on the
+training and on the validation half; every `result.json` records the commit,
+the version, `git_dirty` false and `fitness_function` `"RSE"`. Scope: repeat 0
+of every task (350 folds: 10 per dataset), the nine configurations of
+`configs.py` with 30 members per unit (3 150 units, 94 500 members) and the
+seventeen scikit-learn regressors on the same folds (5 950 fits). The
+regressors do not depend on EvoDAG's fitness and were not rerun: fifteen ran
+with the first campaign of repeat 0 (commit `f4d1df8`), and SGD and
 PassiveAggressive, the counterparts of two classifiers of the classification
 experiments, were added afterwards and ran on the same 350 folds with commit
-`c214379` (every fold's JSON records it, with `git_dirty` false, and the
-classes `SGDRegressor` and `PassiveAggressiveRegressor`). Every unit and every
-fit finished, with no member error and no scikit-learn error, so the 35
-datasets are complete in every table. The other nine repeats of the five
-10 × 10-CV tasks are not run yet.
+`c214379` (every fold's JSON records its commit, with `git_dirty` false).
+Every unit and every fit finished, with no member error, no scikit-learn error
+and no resubmission, so the 35 datasets are complete in every table. The other
+nine repeats of the five 10 × 10-CV tasks are not run yet.
 
-- Wall time: submitted on 2026-12-14 at 15:42 and finished on 2026-12-15 at
-  15:01 (local time), about 23 h 20 min, after a smoke run (`--smoke`).
-- CPU time (the sum of `fit_seconds`): 2 965 hours for the EvoDAG members and
-  14.5 hours for the fifteen scikit-learn regressors of the campaign; 0.011
-  hours for SGD and 0.014 hours for PassiveAggressive (700 fits, submitted on
-  2026-12-16 as 35 one-core arrays).
+- Wall time: submitted on 2026-12-16 at 17:53 and finished on 2026-12-17 at
+  17:07 (local time), about 23 h 14 min, after a smoke run (`--smoke`).
+- CPU time (the sum of `fit_seconds`): 2 968 hours for the EvoDAG members;
+  14.5 hours for the fifteen scikit-learn regressors of the first campaign, and
+  0.011 hours for SGD and 0.014 hours for PassiveAggressive (700 fits).
 
 The tables were made with
 `.venv/bin/python benchmarks/regression/summary.py --repeats 1`. Average ranks
 over the 35 datasets, in the order the summary prints them, and the p-values
-of the Friedman test:
+of the Friedman test. The scores of the scikit-learn regressors are those of
+the first campaign; their ranks change only because the EvoDAG systems they
+are ranked with changed.
 
 #### RMSE of the EvoDAG configurations
 
 | system | average rank |
 |---|---:|
-| prs-fit | 3.83 |
-| sim-fit | 4.29 |
+| prs-fit | 3.89 |
+| ads-fit--fit | 4.11 |
+| sim-fit | 4.46 |
 | prs-rnd | 4.54 |
-| default | 4.77 |
-| sim-rnd | 4.89 |
-| ads-fit--fit | 5.20 |
-| rnd-rnd | 5.26 |
-| fit-fit | 5.83 |
-| ads-rnd | 6.37 |
+| sim-rnd | 4.74 |
+| default | 5.17 |
+| fit-fit | 5.86 |
+| ads-rnd | 6.03 |
+| rnd-rnd | 6.17 |
 
-Friedman test p-value over the 35 complete datasets: 0.00417.
+Friedman test p-value over the 35 complete datasets: 0.000729.
 
 #### RMSE of EvoDAG and the scikit-learn regressors
 
 | system | average rank |
 |---|---:|
-| HistGradientBoosting | 5.94 |
-| ExtraTrees | 6.91 |
-| RandomForest | 7.23 |
-| prs-fit | 7.57 |
+| HistGradientBoosting | 6.03 |
+| ExtraTrees | 7.03 |
+| RandomForest | 7.31 |
+| prs-fit | 7.46 |
+| ads-fit--fit | 7.74 |
 | sim-fit | 8.06 |
-| prs-rnd | 8.34 |
-| default | 8.51 |
-| sim-rnd | 8.66 |
-| GradientBoosting | 8.66 |
-| rnd-rnd | 9.03 |
-| ads-fit--fit | 9.09 |
-| fit-fit | 10.03 |
-| ads-rnd | 10.29 |
-| KNeighbors | 13.83 |
-| MLP | 16.23 |
-| DecisionTree | 16.29 |
-| BayesianRidge | 16.60 |
-| Ridge | 17.29 |
-| SVR | 17.40 |
-| LinearRegression | 17.97 |
-| AdaBoost | 19.17 |
+| prs-rnd | 8.17 |
+| sim-rnd | 8.34 |
+| GradientBoosting | 8.74 |
+| default | 8.91 |
+| ads-rnd | 9.74 |
+| fit-fit | 9.83 |
+| rnd-rnd | 10.03 |
+| KNeighbors | 13.89 |
+| MLP | 16.20 |
+| DecisionTree | 16.31 |
+| BayesianRidge | 16.69 |
+| Ridge | 17.31 |
+| SVR | 17.49 |
+| LinearRegression | 18.00 |
+| AdaBoost | 19.31 |
 | SGD | 19.74 |
-| Lasso | 20.57 |
-| LinearSVR | 21.83 |
-| ElasticNet | 22.29 |
-| PassiveAggressive | 23.23 |
+| Lasso | 20.66 |
+| LinearSVR | 21.97 |
+| ElasticNet | 22.43 |
+| PassiveAggressive | 23.34 |
 
-Friedman test p-value over the 35 complete datasets: 4.86e-86.
+Friedman test p-value over the 35 complete datasets: 1.39e-88.
 
 #### R² of EvoDAG and the scikit-learn regressors
 
 | system | average rank |
 |---|---:|
-| HistGradientBoosting | 6.03 |
-| ExtraTrees | 6.94 |
-| prs-fit | 7.40 |
-| RandomForest | 7.46 |
-| sim-fit | 7.97 |
-| prs-rnd | 8.29 |
-| sim-rnd | 8.54 |
-| default | 8.60 |
-| GradientBoosting | 8.71 |
-| rnd-rnd | 9.00 |
-| ads-fit--fit | 9.09 |
-| ads-rnd | 10.14 |
-| fit-fit | 10.26 |
-| KNeighbors | 13.80 |
-| MLP | 16.17 |
-| DecisionTree | 16.40 |
-| BayesianRidge | 16.54 |
-| SVR | 17.26 |
+| HistGradientBoosting | 6.11 |
+| ExtraTrees | 7.06 |
+| RandomForest | 7.57 |
+| prs-fit | 7.63 |
+| ads-fit--fit | 7.77 |
+| sim-fit | 8.03 |
+| prs-rnd | 8.14 |
+| sim-rnd | 8.29 |
+| GradientBoosting | 8.69 |
+| default | 8.91 |
+| ads-rnd | 9.74 |
+| fit-fit | 9.83 |
+| rnd-rnd | 10.09 |
+| KNeighbors | 13.83 |
+| MLP | 16.14 |
+| DecisionTree | 16.43 |
+| BayesianRidge | 16.69 |
+| SVR | 17.34 |
 | Ridge | 17.43 |
 | LinearRegression | 18.20 |
-| AdaBoost | 19.09 |
+| AdaBoost | 19.06 |
 | SGD | 19.71 |
-| Lasso | 20.63 |
-| LinearSVR | 21.57 |
-| ElasticNet | 21.86 |
-| PassiveAggressive | 23.63 |
+| Lasso | 20.66 |
+| LinearSVR | 21.69 |
+| ElasticNet | 22.03 |
+| PassiveAggressive | 23.69 |
 
-Friedman test p-value over the 35 complete datasets: 1.5e-85.
+Friedman test p-value over the 35 complete datasets: 4.37e-87.
 
 #### Training time per training example
 
@@ -506,21 +508,19 @@ Friedman test p-value over the 35 complete datasets: 1.5e-85.
 | ExtraTrees | 14.29 |
 | RandomForest | 15.74 |
 | MLP | 15.80 |
-| rnd-rnd | 18.31 |
-| default | 19.66 |
-| fit-fit | 20.43 |
-| sim-rnd | 20.94 |
-| sim-fit | 21.60 |
+| rnd-rnd | 18.37 |
+| default | 19.77 |
+| fit-fit | 20.37 |
+| sim-rnd | 21.06 |
+| sim-fit | 21.29 |
 | prs-rnd | 22.60 |
-| prs-fit | 23.46 |
-| ads-rnd | 25.09 |
-| ads-fit--fit | 25.91 |
+| prs-fit | 23.54 |
+| ads-rnd | 25.03 |
+| ads-fit--fit | 25.97 |
 
-Friedman test p-value over the 35 complete datasets: 2.13e-158.
+Friedman test p-value over the 35 complete datasets: 2.31e-158.
 
 ## Classification and regression
-
-*These results are preliminary: the regression engine of this version does not use the same fitness measure in training and validation (see "Status and next step" at the end).*
 
 `compare.py` puts the two campaigns side by side: the classification
 experiments of `benchmarks/ecj2022/` (macro-F1 on the test set) and the
@@ -567,51 +567,50 @@ the table of the next subsection.
 
 | system | kind | classification average rank | classification place | regression average rank | regression place | both tasks average rank | both tasks place |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ExtraTrees | scikit-learn | 5.67 | 1 | 5.43 | 1 | 5.54 | 1 |
-| RandomForest | scikit-learn | 6.30 | 3 | 5.80 | 2 | 6.03 | 2 |
-| GradientBoosting | scikit-learn | 6.27 | 2 | 7.11 | 6 | 6.72 | 3 |
-| prs-fit | EvoDAG | 7.30 | 5 | 6.37 | 3 | 6.80 | 4 |
-| rnd-rnd | EvoDAG | 6.43 | 4 | 7.57 | 8 | 7.05 | 5 |
-| sim-fit | EvoDAG | 7.80 | 9 | 6.86 | 4 | 7.29 | 6 |
-| prs-rnd | EvoDAG | 7.77 | 8 | 7.06 | 5 | 7.38 | 7 |
-| sim-rnd | EvoDAG | 7.60 | 7 | 7.37 | 7 | 7.48 | 8 |
-| fit-fit | EvoDAG | 7.40 | 6 | 8.60 | 10 | 8.05 | 9 |
-| ads-fit--fit | EvoDAG | 9.43 | 12 | 7.63 | 9 | 8.46 | 10 |
-| ads-rnd | EvoDAG | 8.40 | 10 | 8.89 | 11 | 8.66 | 11 |
+| ExtraTrees | scikit-learn | 5.67 | 1 | 5.54 | 1 | 5.60 | 1 |
+| RandomForest | scikit-learn | 6.30 | 3 | 5.89 | 2 | 6.08 | 2 |
+| GradientBoosting | scikit-learn | 6.27 | 2 | 7.17 | 8 | 6.75 | 3 |
+| prs-fit | EvoDAG | 7.30 | 5 | 6.40 | 3 | 6.82 | 4 |
+| sim-rnd | EvoDAG | 7.60 | 7 | 7.11 | 7 | 7.34 | 5 |
+| sim-fit | EvoDAG | 7.80 | 9 | 6.94 | 5 | 7.34 | 5 |
+| prs-rnd | EvoDAG | 7.77 | 8 | 7.06 | 6 | 7.38 | 7 |
+| rnd-rnd | EvoDAG | 6.43 | 4 | 8.54 | 11 | 7.57 | 8 |
+| ads-fit--fit | EvoDAG | 9.43 | 12 | 6.57 | 4 | 7.89 | 9 |
+| fit-fit | EvoDAG | 7.40 | 6 | 8.46 | 10 | 7.97 | 10 |
+| ads-rnd | EvoDAG | 8.40 | 10 | 8.40 | 9 | 8.40 | 11 |
 | MLP | scikit-learn | 9.33 | 11 | 12.86 | 13 | 11.23 | 12 |
-| KNeighbors | scikit-learn | 11.90 | 14 | 11.23 | 12 | 11.54 | 13 |
-| DecisionTree | scikit-learn | 9.97 | 13 | 13.26 | 14 | 11.74 | 14 |
-| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 16 | 14.40 | 16 | 13.34 | 15 |
-| SVR / SVC | scikit-learn | 14.23 | 18 | 13.71 | 15 | 13.95 | 16 |
-| AdaBoost | scikit-learn | 13.93 | 17 | 15.31 | 17 | 14.68 | 17 |
-| LinearSVR / LinearSVC | scikit-learn | 12.00 | 15 | 17.03 | 19 | 14.71 | 18 |
+| KNeighbors | scikit-learn | 11.90 | 14 | 11.29 | 12 | 11.57 | 13 |
+| DecisionTree | scikit-learn | 9.97 | 13 | 13.29 | 14 | 11.75 | 14 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 16 | 14.43 | 16 | 13.35 | 15 |
+| SVR / SVC | scikit-learn | 14.23 | 18 | 13.80 | 15 | 14.00 | 16 |
+| AdaBoost | scikit-learn | 13.93 | 17 | 15.49 | 17 | 14.77 | 17 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 15 | 17.17 | 19 | 14.78 | 18 |
 | SGD | scikit-learn | 16.60 | 19 | 15.57 | 18 | 16.05 | 19 |
-| PassiveAggressive | scikit-learn | 17.43 | 20 | 17.91 | 20 | 17.69 | 20 |
+| PassiveAggressive | scikit-learn | 17.43 | 20 | 18.00 | 20 | 17.74 | 20 |
 
 - Classification: 30 datasets, Friedman test p-value 1.07e-31.
-- Regression: 35 datasets, Friedman test p-value 1.72e-56.
-- Both tasks: 65 datasets, Friedman test p-value 1.3e-91.
+- Regression: 35 datasets, Friedman test p-value 2.23e-58.
+- Both tasks: 65 datasets, Friedman test p-value 1.44e-92.
 
 Best EvoDAG configuration: classification `rnd-rnd` (place 4); regression `prs-fit` (place 3); both tasks `prs-fit` (place 4).
 
 In the pooled ranking the three tree ensembles take the first three places
-(ExtraTrees 5.54, RandomForest 6.03, GradientBoosting 6.72) and the eight
-EvoDAG configurations take places 4 to 11, from `prs-fit` (6.80) to `ads-rnd`
-(8.66), all of them ahead of the other nine scikit-learn algorithms (MLP,
-twelfth, has 11.23). The gap between GradientBoosting and `prs-fit` is 0.08
-of a rank, and the Friedman test, although it rejects equal ranks (p = 1.3e-91
+(ExtraTrees 5.60, RandomForest 6.08, GradientBoosting 6.75) and the eight
+EvoDAG configurations take places 4 to 11, from `prs-fit` (6.82) to `ads-rnd`
+(8.40), all of them ahead of the other nine scikit-learn algorithms (MLP,
+twelfth, has 11.23). The gap between GradientBoosting and `prs-fit` is 0.07
+of a rank, and the Friedman test, although it rejects equal ranks (p = 1.44e-92
 over the 65 datasets), says nothing about any pair, so places that differ by
 a fraction of a rank should not be read as real differences. `prs-fit` is
 the best EvoDAG configuration of the pooled ranking and of regression;
 `rnd-rnd` is the best in classification. The systems that move most between
-the classification and the regression rankings are LinearSVR / LinearSVC
-(place 15 to 19), GradientBoosting (2 to 6), `rnd-rnd` and `fit-fit` (4 to 8
-and 6 to 10), which rank worse in regression, and `sim-fit` (9 to 4),
-`ads-fit--fit` (12 to 9) and SVR / SVC (18 to 15), which rank better; the
-first and the last places (ExtraTrees and PassiveAggressive) are the same in
-the three rankings. These
-statements describe the stored results only; the reasons for the moves were
-not measured.
+the classification and the regression rankings are `rnd-rnd` (place 4 to 11),
+GradientBoosting (2 to 8), LinearSVR / LinearSVC (15 to 19) and `fit-fit`
+(6 to 10), which rank worse in regression, and `ads-fit--fit` (12 to 4),
+`sim-fit` (9 to 5) and SVR / SVC (18 to 15), which rank better; the first and
+the last places (ExtraTrees and PassiveAggressive) are the same in the three
+rankings. These statements describe the stored results only; the reasons for
+the moves were not measured.
 
 ### EvoDAG against the same competitors
 
@@ -620,28 +619,28 @@ classification (a negative difference is a better place in regression).
 
 | system | kind | classification average rank | regression average rank | difference |
 |---|---:|---:|---:|---:|
-| ExtraTrees | scikit-learn | 5.67 | 5.43 | -0.24 |
-| RandomForest | scikit-learn | 6.30 | 5.80 | -0.50 |
-| GradientBoosting | scikit-learn | 6.27 | 7.11 | +0.85 |
-| prs-fit | EvoDAG | 7.30 | 6.37 | -0.93 |
-| rnd-rnd | EvoDAG | 6.43 | 7.57 | +1.14 |
-| sim-fit | EvoDAG | 7.80 | 6.86 | -0.94 |
+| ExtraTrees | scikit-learn | 5.67 | 5.54 | -0.12 |
+| RandomForest | scikit-learn | 6.30 | 5.89 | -0.41 |
+| GradientBoosting | scikit-learn | 6.27 | 7.17 | +0.90 |
+| prs-fit | EvoDAG | 7.30 | 6.40 | -0.90 |
+| sim-rnd | EvoDAG | 7.60 | 7.11 | -0.49 |
+| sim-fit | EvoDAG | 7.80 | 6.94 | -0.86 |
 | prs-rnd | EvoDAG | 7.77 | 7.06 | -0.71 |
-| sim-rnd | EvoDAG | 7.60 | 7.37 | -0.23 |
-| fit-fit | EvoDAG | 7.40 | 8.60 | +1.20 |
-| ads-fit--fit | EvoDAG | 9.43 | 7.63 | -1.80 |
-| ads-rnd | EvoDAG | 8.40 | 8.89 | +0.49 |
+| rnd-rnd | EvoDAG | 6.43 | 8.54 | +2.11 |
+| fit-fit | EvoDAG | 7.40 | 8.46 | +1.06 |
+| ads-fit--fit | EvoDAG | 9.43 | 6.57 | -2.86 |
+| ads-rnd | EvoDAG | 8.40 | 8.40 | +0.00 |
 | MLP | scikit-learn | 9.33 | 12.86 | +3.52 |
-| KNeighbors | scikit-learn | 11.90 | 11.23 | -0.67 |
-| DecisionTree | scikit-learn | 9.97 | 13.26 | +3.29 |
-| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 14.40 | +2.30 |
-| SVR / SVC | scikit-learn | 14.23 | 13.71 | -0.52 |
-| LinearSVR / LinearSVC | scikit-learn | 12.00 | 17.03 | +5.03 |
-| AdaBoost | scikit-learn | 13.93 | 15.31 | +1.38 |
+| KNeighbors | scikit-learn | 11.90 | 11.29 | -0.61 |
+| DecisionTree | scikit-learn | 9.97 | 13.29 | +3.32 |
+| LinearRegression / LogisticRegression | scikit-learn | 12.10 | 14.43 | +2.33 |
+| SVR / SVC | scikit-learn | 14.23 | 13.80 | -0.43 |
+| LinearSVR / LinearSVC | scikit-learn | 12.00 | 17.17 | +5.17 |
+| AdaBoost | scikit-learn | 13.93 | 15.49 | +1.55 |
 | SGD | scikit-learn | 16.60 | 15.57 | -1.03 |
-| PassiveAggressive | scikit-learn | 17.43 | 17.91 | +0.48 |
+| PassiveAggressive | scikit-learn | 17.43 | 18.00 | +0.57 |
 
-Friedman test p-value: classification 1.07e-31; regression 1.72e-56.
+Friedman test p-value: classification 1.07e-31; regression 2.23e-58.
 
 The best EvoDAG configuration of each task and the common algorithms with a
 better average rank:
@@ -649,7 +648,7 @@ better average rank:
 | task | best EvoDAG configuration | average rank | place | common algorithms above it |
 |---|---:|---:|---:|---:|
 | classification | rnd-rnd | 6.43 | 4 of 20 | 3 (ExtraTrees, GradientBoosting, RandomForest) |
-| regression | prs-fit | 6.37 | 3 of 20 | 2 (ExtraTrees, RandomForest) |
+| regression | prs-fit | 6.40 | 3 of 20 | 2 (ExtraTrees, RandomForest) |
 
 ### The shared configurations
 
@@ -657,84 +656,117 @@ The 8 shared configurations ranked among themselves.
 
 | configuration | classification average rank | regression average rank |
 |---|---:|---:|
-| fit-fit | 3.73 | 5.29 |
-| rnd-rnd | 2.93 | 4.63 |
-| sim-rnd | 3.80 | 4.37 |
-| sim-fit | 3.97 | 3.86 |
-| prs-rnd | 4.23 | 4.09 |
-| prs-fit | 3.60 | 3.46 |
-| ads-rnd | 4.40 | 5.71 |
-| ads-fit--fit | 5.27 | 4.57 |
+| fit-fit | 3.73 | 5.31 |
+| rnd-rnd | 2.93 | 5.51 |
+| sim-rnd | 3.80 | 4.26 |
+| sim-fit | 3.97 | 4.11 |
+| prs-rnd | 4.23 | 4.14 |
+| prs-fit | 3.60 | 3.51 |
+| ads-rnd | 4.40 | 5.43 |
+| ads-fit--fit | 5.27 | 3.69 |
 
-Friedman test p-value: classification 0.0173; regression 0.00248.
+Friedman test p-value: classification 0.0173; regression 0.000446.
 
-Agreement of the two orderings of the average ranks: Spearman's rho 0.167, Kendall's tau-b 0.143 (p-values: Spearman 0.693, Kendall 0.72).
+Agreement of the two orderings of the average ranks: Spearman's rho -0.238, Kendall's tau-b -0.214 (p-values: Spearman 0.57, Kendall 0.548).
 
 ### Analysis
 
 Against the same twelve competitors, EvoDAG is in a similar place in both
 tasks. Its best configuration is fourth of 20 in classification (`rnd-rnd`,
-6.43) and third of 20 in regression (`prs-fit`, 6.37), and in both tasks the
+6.43) and third of 20 in regression (`prs-fit`, 6.40), and in both tasks the
 eight configurations occupy a block in the upper half of the table, between
-6.43 and 9.43 in classification and between 6.37 and 8.89 in regression. The
+6.43 and 9.43 in classification and between 6.40 and 8.54 in regression. The
 tree ensembles lead in both tasks: ExtraTrees and RandomForest are above every
 EvoDAG configuration in classification and in regression. GradientBoosting is
 the competitor that changes side: in classification it is above all eight
 configurations, although only 0.16 ranks ahead of `rnd-rnd`, and in
-regression it falls behind three of them (`prs-fit`, `sim-fit`, `prs-rnd`).
+regression (7.17) it falls behind five of them (`prs-fit`, `ads-fit--fit`,
+`sim-fit`, `prs-rnd`, `sim-rnd`).
 
-The remaining scikit-learn algorithms lose more ground than EvoDAG in
-regression. MLP, DecisionTree, LinearRegression / LogisticRegression and
-LinearSVR / LinearSVC rank between 2.3 and 5.0 places worse in regression
-than in classification, while the EvoDAG configurations move by at most 1.8
-places either way. In classification MLP (9.33) is ahead of `ads-fit--fit`
-(9.43); in regression every EvoDAG configuration is ahead of every
-scikit-learn algorithm except the three ensembles. The Friedman tests reject
-equal ranks among the 20 systems in both tasks (p = 1.07e-31 and 1.72e-56),
-but no pairwise test was run, so differences of a fraction of a rank, such as
+The remaining scikit-learn algorithms lose more ground than most EvoDAG
+configurations in regression. MLP, DecisionTree, LinearRegression /
+LogisticRegression and LinearSVR / LinearSVC rank between 2.3 and 5.2 places
+worse in regression than in classification; among the EvoDAG configurations
+the largest moves are `ads-fit--fit`, 2.86 places better, and `rnd-rnd`, 2.11
+places worse. In classification MLP (9.33) is ahead of `ads-fit--fit` (9.43);
+in regression every EvoDAG configuration is ahead of every scikit-learn
+algorithm except the three ensembles. The Friedman tests reject equal ranks
+among the 20 systems in both tasks (p = 1.07e-31 and 2.23e-58), but no
+pairwise test was run, so differences of a fraction of a rank, such as
 GradientBoosting against `rnd-rnd` in classification, should not be read as
 real differences.
 
 The configurations do not keep their order. Ranked among themselves, the
 Friedman test finds differences in both tasks (p = 0.0173 in classification
-and 0.00248 in regression), but the two orderings are almost unrelated:
-Spearman's rho is 0.167 and Kendall's tau-b 0.143, with p-values of 0.69 and
-0.72, so there is no evidence that the order in one task predicts the order
-in the other. What is consistent is at the ends of the order: `prs-fit` is
-second in classification and first in regression, and `ads-rnd` is seventh
-and eighth. What differs is the rest: `rnd-rnd` and `fit-fit`, first and third
-in classification, are sixth and seventh in regression, while `sim-fit` and
-`ads-fit--fit` move up from fifth and eighth to second and fifth. The spread
-of the average ranks among the eight configurations is small in both tasks
-(2.34 ranks in classification and 2.25 in regression), so these places rest on
+and 0.000446 in regression), but the two orderings are unrelated or slightly
+reversed: Spearman's rho is -0.238 and Kendall's tau-b -0.214, with p-values
+of 0.57 and 0.55, so there is no evidence that the order in one task predicts
+the order in the other. Two configurations keep their place: `prs-fit` is
+second in classification and first in regression, and `ads-rnd` is seventh in
+both. The others move: `rnd-rnd` and `fit-fit`, first and third in
+classification, are eighth and sixth in regression, while `ads-fit--fit` and
+`sim-fit` move up from eighth and fifth to second and third. The spread of the
+average ranks among the eight configurations is small in both tasks (2.34
+ranks in classification and 2.00 in regression), so these places rest on
 modest differences, and the regression results cover only repeat 0. The
 reasons for the change of order were not measured.
 
+### The fitness of 0.20.0 against the previous one
+
+The previous campaign of repeat 0 (commit `f4d1df8`, EvoDAG 0.19.0) ran the same
+nine configurations on the same 350 folds with the old regression fitness:
+`-SAE` on the training half and `-RSE` on the validation half. The table gives
+the average rank of each configuration in the RMSE table of the nine EvoDAG
+configurations of each campaign (ranked within its own campaign, 35 datasets),
+the number of datasets where the mean RMSE of the new campaign is lower or
+higher than that of the old one for the same configuration, the median ratio
+of the new mean RMSE to the old one, and the CPU hours (sum of
+`fit_seconds`).
+
+| configuration | old average rank | new average rank | datasets with lower RMSE | datasets with higher RMSE | median RMSE ratio new / old | CPU hours old | CPU hours new |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| prs-fit | 3.83 | 3.89 | 20 | 15 | 0.9995 | 250 | 242 |
+| sim-fit | 4.29 | 4.46 | 18 | 17 | 0.9998 | 219 | 212 |
+| prs-rnd | 4.54 | 4.54 | 20 | 15 | 0.9995 | 229 | 225 |
+| default | 4.77 | 5.17 | 21 | 14 | 0.9999 | 179 | 183 |
+| sim-rnd | 4.89 | 4.74 | 21 | 14 | 0.9997 | 209 | 201 |
+| ads-fit--fit | 5.20 | 4.11 | 24 | 11 | 0.9972 | 818 | 838 |
+| rnd-rnd | 5.26 | 6.17 | 16 | 19 | 1.0003 | 145 | 152 |
+| fit-fit | 5.83 | 5.86 | 23 | 12 | 0.9980 | 266 | 268 |
+| ads-rnd | 6.37 | 6.03 | 21 | 14 | 0.9992 | 649 | 646 |
+
+Friedman test p-value of the configurations: 0.00417 in the old campaign and
+0.000729 in the new one. Total CPU time: 2 965 hours in the old campaign and
+2 968 hours in the new one. Among all 26 systems of the RMSE table (the nine
+configurations and the seventeen regressors), the best EvoDAG configuration is
+`prs-fit` in both campaigns, fourth in both (average rank 7.57 before, 7.46
+now), behind HistGradientBoosting, ExtraTrees and RandomForest.
+
+Eight of the nine configurations have a lower mean RMSE on more datasets than
+not, but the median ratios are within 0.3 % of 1 and no paired test was run,
+so the change of fitness should not be read as a clear improvement or
+deterioration. The largest move in the ranks is `ads-fit--fit` (from sixth to
+second), with `rnd-rnd` moving from seventh to last; the reasons were not
+measured.
+
 ## Status and next step
 
-The regression engine of this version of EvoDAG ignores `fitness_function`
-(the docstring of the parameter in `EvoDAG/base.py` says so: "Ignored in
-regression"). During the evolution it measures an individual with `-SAE`, the
-sum of absolute errors, on the training half (`fitness` in
-`EvoDAG/bagging_fitness.py`), and with `-RSE`, the relative squared error, on
-the validation half that drives the early stopping and chooses the final model
-(`fitness_vs` in the same file). The `"fitness_function": "ER"` of
-`EvoDAG/conf/default_parameters_r.json` only passes `assert_fitness_function`
-and has no effect. In classification the same configurable measure (macro-F1
-in these experiments) is used in training and in validation, so the two
-campaigns do not optimise in the same way.
-
-The results above (the sections Results and "Classification and regression")
-are therefore preliminary: they describe the current engine, not a regression
-EvoDAG that optimises one measure throughout.
-
-This line of work is closed at this point. The next step is to change EvoDAG
-so that in regression it takes the fitness measure as a parameter and uses
-that same measure in training and in validation, and then to run the
-regression experiments again with these scripts. Repeats 1 to 9 of the five
-10 × 10-CV tasks were not run and are left for that new campaign.
+The first campaign of repeat 0 (commit `f4d1df8`, before EvoDAG 0.20.0) used
+the regression engine of that time, which ignored `fitness_function`: it
+measured an individual with `-SAE`, the sum of absolute errors, on the training
+half, and with `-RSE`, the relative squared error, on the validation half that
+drives the early stopping and chooses the final model. In classification one
+configurable measure (macro-F1 in these experiments) is used in both halves.
 
 As of EvoDAG 0.20.0 the regression engine takes the measure from
-`fitness_function`, `"RSE"` (the default) or `"RAE"`, and uses it on the
-training and on the validation half; the results above were produced with the
-old behaviour (`-SAE` in training, `-RSE` in validation).
+`fitness_function`, `"RSE"` (the default) or `"RAE"`, and uses the same measure
+on the training and on the validation half. The results above (the sections
+Results and "Classification and regression") come from the new engine, with
+RSE, in a second campaign of repeat 0 (commit `32058f3`); the comparison with
+the first campaign is in "The fitness of 0.20.0 against the previous one". The
+EvoDAG results of the first campaign are kept, as they were, in the ignored
+directory `experiments/regression/results-sae-rse/`; the scikit-learn results
+were not rerun and are shared by both campaigns.
+
+Repeats 1 to 9 of the five 10 × 10-CV tasks were not run and are left for a
+later campaign.
