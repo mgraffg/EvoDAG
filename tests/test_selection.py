@@ -446,3 +446,34 @@ def test_a_fit_builds_sums_with_all_their_arguments(kwargs):
     sizes = [len(v.variable) for v in engine.population.hist
              if isinstance(v, Add)]
     assert sizes and max(sizes) == 3
+
+
+@pytest.mark.parametrize("selection", ["cosine", "pearson", "angle"])
+@pytest.mark.parametrize("case", ["multiple_outputs", "tr_fraction_1"])
+def test_heuristics_in_regression_with_other_masks(selection, case):
+    # review fix-2 (#107, #108): with the regression default
+    # selection="pearson" the heuristics must handle the masks of regression
+    # with several outputs (one per output) and with tr_fraction 1 (none)
+    rng = np.random.RandomState(0)
+    data = rng.randn(120, 4)
+    if case == "multiple_outputs":
+        y = [data[:, 0] + data[:, 1], data[:, 2] * data[:, 3]]
+        kw = dict(multiple_outputs=True)
+    else:
+        y = data[:, 0] + data[:, 1] * data[:, 2]
+        kw = dict(tr_fraction=1, generations=2)
+    engine = RGP.init(classifier=False, selection=selection, popsize=20,
+                      early_stopping_rounds=20, seed=0, time_limit=None,
+                      **kw)
+    engine.fit(data, y)
+    v = engine.population.population[0]
+    masked = engine._masked_outputs(v)
+    if case == "multiple_outputs":
+        assert len(masked) == 2
+        for h, m in zip(masked, engine._mask):
+            assert np.all(h[m == 0] == 0)
+        assert np.all(np.isfinite(np.asarray(engine.model().predict(data),
+                                             dtype=float)))
+    else:
+        # no validation part: the outputs are not masked
+        assert len(masked) == 1 and np.array_equal(masked[0], v.hy)

@@ -16,8 +16,12 @@ selection experiments, the best ranked with the scikit-learn interface: the
 parents and the individual that leaves are chosen at random (no heuristic)
 and macro-F1 is the fitness. The keys of the heuristics that the file keeps
 (``first_selection`` and ``heuristic_functions``) are not read while
-``selection`` is ``"random"``. Regression and the engine's own keyword
-defaults keep the tournaments on fitness."""
+``selection`` is ``"random"``. The defaults of regression are the
+configuration ``prs-fit`` of the regression experiments (Pearson parent
+selection, negative selection by tournament), adopted by the maintainer after
+the pairwise tests of ``benchmarks/regression/`` (review fix-2 of issues #107
+and #108). The engine's own keyword defaults keep the tournaments on
+fitness."""
 import json
 import sys
 from pathlib import Path
@@ -44,6 +48,13 @@ SELECTION_KEYS = ("selection", "first_selection", "heuristic_functions",
 # (selection, negative_selection) of an engine
 DEFAULT = ("random", False)
 CLASSIC = (None, True)
+# the keys of the regression file that make it ``prs-fit`` (the keys of
+# ``CONFIGS["prs-fit"]`` of ``benchmarks/regression/configs.py`` but
+# ``time_limit``, plus the fitness)
+PRS_FIT = dict(selection="pearson", negative_selection=True,
+               first_selection="random", heuristic_functions="tailored",
+               random_generations=0, fitness_function="RSE")
+REGRESSION = ("pearson", True)
 
 
 def load(name):
@@ -83,9 +94,10 @@ def test_default_files():
         assert classification[key] == value, key
     assert "orthogonal_selection" not in classification
     regression = load("default_parameters_r.json")
-    for key in SELECTION_KEYS:
-        assert key not in regression, key
-    assert regression["fitness_function"] == "RSE"
+    for key, value in PRS_FIT.items():
+        assert regression[key] == value, key
+    assert "orthogonal_selection" not in regression
+    assert regression["time_limit"] == 3600
     space = load("parameter_values.json")
     for key in ("selection", "first_selection", "heuristic_functions",
                 "negative_selection", "fitness_function"):
@@ -127,12 +139,12 @@ def test_agr_rnd_is_asked_for_explicitly():
 
 def test_init_classifier_and_regressor():
     assert selection(RGP.init()) == DEFAULT
-    assert selection(RGP.init(classifier=False)) == CLASSIC
+    assert selection(RGP.init(classifier=False)) == REGRESSION
 
 
 def test_single_model_classifier_and_regressor():
     assert selection(SingleModel()._m) == DEFAULT
-    assert selection(SingleModel(classifier=False)._m) == CLASSIC
+    assert selection(SingleModel(classifier=False)._m) == REGRESSION
 
 
 def test_constructor_defaults():
@@ -174,11 +186,61 @@ def test_ensemble_members_use_the_defaults(constructed):
     assert constructed == [("fitness", True)] * 2
 
 
-def test_ensemble_regressor_is_unaffected(constructed):
+def test_ensemble_regressor_uses_prs_fit(constructed):
     X, y = problem()
     EvoDAGE(n_estimators=2, classifier=False, popsize=20,
             early_stopping_rounds=20).fit(X, X[:, 0] + X[:, 1])
-    assert constructed == [CLASSIC] * 2
+    assert constructed == [REGRESSION] * 2
+
+
+def test_regression_engines_read_every_key_of_prs_fit():
+    engines = [RGP.init(classifier=False), SingleModel(classifier=False)._m]
+    sklearn = pytest.importorskip("sklearn")
+    del sklearn
+    from EvoDAG import EvoDAGRegressor, EnsembleRegressor
+    engines.append(EvoDAGRegressor()._engine())
+    ensemble = EnsembleRegressor(EvoDAGRegressor(), n_estimators=2)
+    engines.append(ensemble.estimator._engine())
+    for engine in engines:
+        assert engine._selection == "pearson"
+        assert engine._negative_selection is True
+        assert engine._first_selection == "random"
+        assert engine._heuristic_functions == "tailored"
+        assert engine._random_generations == 0
+        assert engine._fitness_function == "RSE"
+        assert engine._orthogonal_selection is False
+
+
+def test_the_regression_defaults_fit_like_prs_fit_of_the_experiments():
+    pytest.importorskip("sklearn")
+    import importlib.util
+    from EvoDAG import EvoDAGRegressor, EnsembleRegressor
+    path = (Path(__file__).resolve().parents[1] / "benchmarks" /
+            "regression" / "configs.py")
+    spec = importlib.util.spec_from_file_location("defaults_reg_configs",
+                                                  path)
+    configs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(configs)
+    rng = np.random.RandomState(1)
+    X = rng.randn(150, 3)
+    y = X[:, 0] * X[:, 1] + np.sin(X[:, 2])
+    small = dict(popsize=30, early_stopping_rounds=30)
+    params = configs.params_for("prs-fit")
+    params.update(small)
+    a = EvoDAGRegressor(params=dict(small, time_limit=None),
+                        random_state=3).fit(X, y).predict(X)
+    b = EvoDAGRegressor(params=params, random_state=3).fit(X, y).predict(X)
+    assert np.array_equal(a, b)
+    # the old default (tournaments on fitness, random_generations 1) differs
+    c = EvoDAGRegressor(params=dict(small, time_limit=None, selection=None,
+                                    random_generations=1),
+                        random_state=3).fit(X, y).predict(X)
+    assert not np.array_equal(a, c)
+    e1 = EnsembleRegressor(EvoDAGRegressor(params=dict(small, time_limit=None)),
+                           n_estimators=2).fit(X, y).predict(X)
+    e2 = EnsembleRegressor(EvoDAGRegressor(params=params),
+                           n_estimators=2).fit(X, y).predict(X)
+    assert np.array_equal(e1, e2)
 
 
 def write_csv(path, X, y):
@@ -187,7 +249,8 @@ def write_csv(path, X, y):
             fpt.write(",".join(map(str, x.tolist() + [v])) + "\n")
 
 
-@pytest.mark.parametrize("task, expected", [("-C", DEFAULT), ("-R", CLASSIC)])
+@pytest.mark.parametrize("task, expected", [("-C", DEFAULT),
+                                            ("-R", REGRESSION)])
 def test_command_line_train(task, expected, tmp_path, monkeypatch,
                             constructed):
     from EvoDAG.command_line import train
@@ -202,8 +265,9 @@ def test_command_line_train(task, expected, tmp_path, monkeypatch,
     assert constructed == [expected] * 2
 
 
-@pytest.mark.parametrize("task, present", [("-C", True), ("-R", False)])
-def test_parameter_search_samples(task, present, tmp_path, monkeypatch):
+@pytest.mark.parametrize("task, expected", [("-C", FILE_KEYS),
+                                            ("-R", PRS_FIT)])
+def test_parameter_search_samples(task, expected, tmp_path, monkeypatch):
     from EvoDAG.command_line import params
     X, y = problem()
     fname = tmp_path / "train.csv"
@@ -220,6 +284,4 @@ def test_parameter_search_samples(task, present, tmp_path, monkeypatch):
         assert "orthogonal_selection" not in configuration
         for key in ("selection", "first_selection", "heuristic_functions",
                     "negative_selection"):
-            assert (key in configuration) is present, key
-            if present:
-                assert configuration[key] == FILE_KEYS[key], key
+            assert configuration[key] == expected[key], key

@@ -324,25 +324,32 @@ def test_parameters_page_gives_the_selection_defaults():
     with open(conf / "parameter_values.json") as fpt:
         space = json.load(fpt)
     assert "orthogonal_selection" not in classification
+    assert "orthogonal_selection" not in regression
+
+    def shown(value):
+        "a string is written `\"agreement\"` and a boolean true or false"
+        if isinstance(value, str):
+            return '`"%s"`' % value
+        return str(value).lower()
     for key in ("selection", "first_selection", "heuristic_functions",
                 "negative_selection"):
-        assert key in classification and key not in regression
-        value = classification[key]
-        # a string is written `"agreement"` and a boolean true or false
-        if isinstance(value, str):
-            shown = '`"%s"`' % value
-        else:
-            shown = str(value).lower()
+        # review fix-2: the regression file has the selection keys of
+        # prs-fit, and the page gives them as "(... in regression)"
+        assert key in classification and key in regression
+        value = shown(classification[key])
         # the row of the table of the parameters of the evolution
-        row = re.search(r"^\| `%s` \| (\S+) " % key, page, flags=re.MULTILINE)
+        row = re.search(r"^\| `%s` \| (\S+) \((\S+) in regression\) " % key,
+                        page, flags=re.MULTILINE)
         assert row, key
-        assert row.group(1) == shown, (key, row.group(1), shown)
+        assert row.group(1) == value, (key, row.group(1), value)
+        assert row.group(2) == shown(regression[key]), (key, row.group(2))
+        shown_value = value
         # and the row of the table of the search space
         row = re.search(r"^\| `%s` \| (\S+) \|$" % key, page,
                         flags=re.MULTILINE)
         assert row, key
-        assert row.group(1) == shown, (key, row.group(1), shown)
-        assert space[key] == [value], key
+        assert row.group(1) == shown_value, (key, row.group(1), shown_value)
+        assert space[key] == [classification[key]], key
 
 
 def test_readme_quick_start_uses_sklearn_classes():

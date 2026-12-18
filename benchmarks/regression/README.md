@@ -622,6 +622,20 @@ evidence is limited to repeat 0, the 35 datasets of OpenML-CTR23 and RMSE.
 Changing `default_parameters_r.json` is a separate step: it changes the
 results of `EvoDAGRegressor` and re-records the regression golden files.
 
+**The maintainer's decision.** After these tests the maintainer adopted
+`prs-fit` as the regression default of EvoDAG 0.20.0:
+`default_parameters_r.json` now has `selection` `"pearson"`,
+`negative_selection` true, `first_selection` `"random"`,
+`heuristic_functions` `"tailored"` and `random_generations` 0 (its
+`time_limit` stays 3600 and its `fitness_function` `"RSE"`), and the
+regression golden files were re-recorded. The pairwise test did not find
+`prs-fit` significantly better than the previous default (Holm p 0.324); the
+choice rests on its best average rank at a cost close to that of `default`.
+In every table of this campaign `default` names the regression file as it
+was when the campaign ran (tournaments on fitness, `random_generations` 1),
+not the new file; since `configs.py` keeps `default` meaning "the regression
+file", a later campaign would run `prs-fit` twice, under both names.
+
 ## Classification and regression
 
 `compare.py` puts the two campaigns side by side: the classification

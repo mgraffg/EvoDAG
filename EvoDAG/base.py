@@ -64,9 +64,13 @@ class EvoDAG(object):
     best ranked with the scikit-learn interface (``selection`` ``"random"``,
     ``negative_selection`` false and ``fitness_function`` ``"macro-F1"``; the
     keys ``first_selection`` ``"random"`` and ``heuristic_functions``
-    ``"tailored"`` stay in the file but only the heuristics read them),
-    whereas the constructor keeps the selection by fitness (its fitness is
-    ``"macro-F1"`` as well).
+    ``"tailored"`` stay in the file but only the heuristics read them), and
+    the regression file is the configuration ``prs-fit`` of the regression
+    experiments (``selection`` ``"pearson"``, ``negative_selection`` true,
+    ``first_selection`` ``"random"``, ``heuristic_functions`` ``"tailored"``,
+    ``random_generations`` 0 and ``fitness_function`` ``"RSE"``), whereas the
+    constructor keeps the selection by fitness (its fitness is ``"macro-F1"``
+    as well).
 
     Parameters
     ----------
@@ -140,8 +144,8 @@ class EvoDAG(object):
     orthogonal_selection : bool, optional
         Choose the arguments of the sum, Naive Bayes and Centroid by the
         smallest agreement with the first argument (default false). Not a key
-        of the default parameters files since the classification file sets
-        ``selection``. Ignored when ``selection`` is given.
+        of the default parameters files since both files set ``selection``.
+        Ignored when ``selection`` is given.
     orthogonal_dot_selection : bool, optional
         Choose those arguments by the smallest dot product with the first
         argument (default false). Not in the default parameters. It has
@@ -158,20 +162,20 @@ class EvoDAG(object):
         precedence over the two ``orthogonal_*`` booleans, which are then
         ignored. With a heuristic (the last five), the functions it does
         not apply to get their arguments at random. Key ``selection``
-        (``"random"`` in the classification file; the regression file does
-        not have it).
+        (``"random"`` in the classification file, ``"pearson"`` in the
+        regression one).
     first_selection : str, optional
         How the first (reference) individual of ``"agreement"``,
         ``"cosine"``, ``"pearson"`` and ``"angle"`` is chosen: ``"random"``
         (default) or ``"fitness"`` (tournament). The reference is the first
         argument of the function. Key ``first_selection`` (``"random"`` in
-        the classification file).
+        both files).
     heuristic_functions : str, optional
         ``"tailored"`` (default): the heuristic is applied only to the
         functions it was designed for (the sum, the two Naive Bayes and the
         Nearest Centroid); ``"all"``: to every function with more than one
-        argument. Key ``heuristic_functions`` (``"tailored"`` in the
-        classification file).
+        argument. Key ``heuristic_functions`` (``"tailored"`` in both
+        files).
     min_density : float, optional
         When the average fraction of non-zero values in the population is
         below it, only density safe functions are used (default 0.8). Key
@@ -901,11 +905,27 @@ class EvoDAG(object):
         """The mask of the examples the heuristics look at (training part)."""
         return self._mask_ts if self.classifier else self._mask
 
+    def _apply_mask(self, values):
+        """``values`` (a list, one array per output) multiplied by the mask.
+
+        The mask is one array, a list with one array per output (regression
+        with several outputs) or the number 1 (regression with
+        ``tr_fraction`` 1, no validation part), in which case the values are
+        returned as they are. The last two cases were added by a review fix
+        (fix-2 of #107 and #108) when the regression default became
+        ``selection="pearson"``; before, a heuristic in those cases raised.
+        """
+        m = self._selection_mask()
+        if isinstance(m, list):
+            return [au.mul(h, mi) for h, mi in zip(values, m)]
+        if not isinstance(m, np.ndarray):
+            return list(values)
+        return [au.mul(h, m) for h in values]
+
     def _masked_outputs(self, v):
         """The outputs of node ``v`` multiplied by the mask, as a list."""
         hy = v.hy if isinstance(v.hy, list) else [v.hy]
-        m = self._selection_mask()
-        return [au.mul(h, m) for h in hy]
+        return self._apply_mask(hy)
 
     def _get_args_agreement(self, func):
         """Arguments chosen by the smallest agreement with the reference."""
@@ -1014,8 +1034,7 @@ class EvoDAG(object):
     def _angle_target(self):
         """The masked target, one vector per output."""
         Y = self.y if isinstance(self.y, list) else [self.y]
-        m = self._selection_mask()
-        return [au.mul(y, m) for y in Y]
+        return self._apply_mask(Y)
 
     def _angle_reference(self, first, target):
         """Unit relative semantics of ``first``; ``None`` if some output has a null error."""
