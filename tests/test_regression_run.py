@@ -110,7 +110,11 @@ def test_params_for_merges_the_file_the_configuration_and_quick():
                 if k not in ("seed", "classifier")}
     expected["time_limit"] = None
     assert default == expected
-    assert default["popsize"] == 4000 and default["random_generations"] == 1
+    # review fix-2: the regression file is prs-fit since 0.20.0, so
+    # "default" is prs-fit but for its time limit
+    assert default["popsize"] == 4000 and default["random_generations"] == 0
+    prs_fit = configs.params_for("prs-fit")
+    assert default == prs_fit
     params = configs.params_for("sim-rnd")
     assert params["selection"] == "cosine" and params["popsize"] == 4000
     assert params["random_generations"] == 0

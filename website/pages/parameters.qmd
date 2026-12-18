@@ -19,7 +19,7 @@ The default configuration is what you get from `EvoDAGClassifier()` and `Ensembl
 | Selection of the individual that leaves | random (`negative_selection` false) |
 | Ensemble (`EnsembleClassifier`, `EvoDAGE`) | `n_estimators` 30, seeds 0 to 29 |
 
-Regression has its own file with a different function set (no `NaiveBayes`, `NaiveBayesMN` or `Centroid`), the fitness `"ER"`, which has no effect there, and the ordinary selections: the file has no selection key, so the arguments are chosen by a tournament on fitness and the individual that leaves by a negative tournament (`negative_selection` true).
+Regression has its own file with a different function set (no `NaiveBayes`, `NaiveBayesMN` or `Centroid`), the fitness `"RSE"` (the relative squared error), and its own selections: the configuration `prs-fit` of the regression experiments. The arguments of the sum are chosen by the Pearson heuristic (`selection` `"pearson"`, `first_selection` `"random"`, `heuristic_functions` `"tailored"`; see [Selection](selection.qmd)), the arguments of the other functions at random, and the individual that leaves by a negative tournament (`negative_selection` true); `random_generations` is 0. It had the best average rank of the nine configurations compared on the 35 regression problems of the OpenML-CTR23 suite, although the pairwise tests did not find it significantly better than the tournaments on fitness.
 
 ### Where they come from
 
@@ -58,8 +58,8 @@ There are two sets of default values and they differ.
 | `popsize` | 4000 | 10000 |
 | `early_stopping_rounds` | 4000 | -1 (the population size) |
 | `function_set` | the 14 functions of the table above | all the functions of `EvoDAG.node` |
-| `selection` | `"random"` | `None` |
-| `negative_selection` | false | true |
+| `selection` | `"random"` (`"pearson"` in regression) | `None` |
+| `negative_selection` | false (true in regression) | true |
 | `unique_individuals` | false | true |
 | `pr_variable` | 0.9 | 0.33 |
 | `all_inputs` | true | false |
@@ -67,7 +67,7 @@ There are two sets of default values and they differ.
 | `input_functions` | `NaiveBayes`, `NaiveBayesMN`, `Centroid` | none |
 | `time_limit` | 3600 | none |
 
-The two coincide in `tournament_size`, `fs_tournament_size`, `tr_fraction`, `fitness_function`, `random_generations`, `first_selection`, `heuristic_functions`, `min_density`, `finite`, `seed` and `population_class`. Use `init` unless you want the constructor's own values.
+The two coincide in `tournament_size`, `fs_tournament_size`, `tr_fraction`, `fitness_function` (the constructor's default is `"macro-F1"` in classification and `"RSE"` in regression), `random_generations`, `first_selection`, `heuristic_functions`, `min_density`, `finite`, `seed` and `population_class`. Use `init` unless you want the constructor's own values.
 
 A parameters file replaces the default file; it is not merged with it. A file written by `EvoDAG-params` contains the selection keys (`selection`, `first_selection`, `heuristic_functions`, `negative_selection`) and `fitness_function`; a model trained from a file that lacks the selection keys (`-P`, or `params_fname`) uses the constructor's values for the selection (the tournaments on fitness) and the fitness the file has.
 
@@ -116,9 +116,9 @@ the regression configuration they are 0.
 | `seed` | 0 | seed of the pseudo-random numbers; the members of an ensemble use `seed`, `seed + 1`, and so on |
 | `tournament_size` | 2 | individuals drawn in each tournament, both when selecting arguments and when selecting the one that leaves |
 | `random_generations` | 0 | number of generations in which arguments are drawn uniformly instead of by tournament on fitness. It has no effect with the default selection, which does not use a tournament on fitness for the arguments. |
-| `selection` | `"random"` (not set in regression) | the scheme that chooses the arguments of an offspring: `"fitness"`, `"random"`, `"agreement"`, `"cosine"`, `"pearson"`, `"angle"` or `"novelty"` (see [Selection](selection.qmd)); `None` keeps the behaviour of `orthogonal_selection` and `orthogonal_dot_selection`, which `selection` overrides when it is given. The regression file does not have the key, and then the arguments are chosen by the tournament on fitness. |
-| `first_selection` | `"random"` (not set in regression) | how the reference individual of the heuristics `"agreement"`, `"cosine"`, `"pearson"` and `"angle"` is chosen: `"random"` or `"fitness"` |
-| `heuristic_functions` | `"tailored"` (not set in regression) | `"tailored"` applies the heuristic only to `Add`, `NaiveBayes`, `NaiveBayesMN` and `Centroid`; `"all"` to every function with more than one argument |
+| `selection` | `"random"` (`"pearson"` in regression) | the scheme that chooses the arguments of an offspring: `"fitness"`, `"random"`, `"agreement"`, `"cosine"`, `"pearson"`, `"angle"` or `"novelty"` (see [Selection](selection.qmd)); `None` keeps the behaviour of `orthogonal_selection` and `orthogonal_dot_selection`, which `selection` overrides when it is given. |
+| `first_selection` | `"random"` (`"random"` in regression) | how the reference individual of the heuristics `"agreement"`, `"cosine"`, `"pearson"` and `"angle"` is chosen: `"random"` or `"fitness"` |
+| `heuristic_functions` | `"tailored"` (`"tailored"` in regression) | `"tailored"` applies the heuristic only to `Add`, `NaiveBayes`, `NaiveBayesMN` and `Centroid`; `"all"` to every function with more than one argument |
 | `negative_selection` | false (true in regression) | when true the individual that an offspring replaces is the worst of a tournament of `tournament_size`; when false it is chosen at random |
 | `unique_individuals` | false | when true an offspring that repeats a function applied to the same arguments is rejected |
 | `function_selection` | true | when true the function of each offspring is chosen by a tournament on the average fitness its offspring obtained; when false, uniformly at random |
@@ -130,12 +130,12 @@ the regression configuration they are 0.
 | Parameter | Default | What it does |
 |:-----------------------|:------------|:------------------------------------------------|
 | `classifier` | true | classification when true, regression when false |
-| `fitness_function` | `"macro-F1"` (`"ER"` in regression, where it has no effect) | measure of the fitness in classification; see below |
+| `fitness_function` | `"macro-F1"` (`"RSE"` in regression) | measure of the fitness on the training and on the validation part; see below |
 | `multiple_outputs` | true | whether the individuals have several outputs. It is always on in classification, where there is one output per class; in regression it is for problems with several targets, and the default configuration for regression turns it off |
 | `tr_fraction` | 0.5 | proportion used for training when the data are split into the training and the validation part; see [How it works](how-it-works.qmd#early-stopping-and-the-validation-split). With `1` there is no validation set and `generations` must be set |
 | `finite` | true | non-finite values (`nan`, infinities) in the input variables are replaced by zero |
 
-`fitness_function` accepts, for classification: `macro-F1` (the default), `BER` (the mean recall over the classes), `ER` and `accuracy`, `macro-Precision`, `F1` (of one class; the smallest one unless `F1_index` is given), `macro-RecallF1`, `accDotMacroF1`, and variants built from recall, precision and F1 whose names start with `Dot` or `g_` (the geometric mean over the classes) or with `a_` (the arithmetic mean). The definitions are in `EvoDAG/bagging_fitness.py` and `EvoDAG/cython_utils.pyx`. In regression the fitness is always minus the sum of absolute errors on the training part, and the validation fitness the negative relative squared error.
+`fitness_function` accepts, for classification: `macro-F1` (the default), `BER` (the mean recall over the classes), `ER` and `accuracy`, `macro-Precision`, `F1` (of one class; the smallest one unless `F1_index` is given), `macro-RecallF1`, `accDotMacroF1`, and variants built from recall, precision and F1 whose names start with `Dot` or `g_` (the geometric mean over the classes) or with `a_` (the arithmetic mean). The definitions are in `EvoDAG/bagging_fitness.py` and `EvoDAG/cython_utils.pyx`. In regression it accepts two measures: `RSE` (the default), the relative squared error $\sum (y - \hat y)^2 / \sum (y - \bar y)^2$, and `RAE`, the relative absolute error $\sum |y - \hat y| / \sum |y - \bar y|$. As in classification, the measure chosen is used on the training part (the fitness that drives the selection) and on the validation part (the fitness that chooses the early stopping individual); the fitness is minus the measure, so higher is better, and with several outputs it is the mean over the outputs. A classification measure given in regression (for example `"ER"`, which older parameter files have) is replaced by `RSE` with a warning, and `RSE` or `RAE` in classification is an error.
 
 ## Parameters of the initial population
 
@@ -188,4 +188,4 @@ These are not in the default configuration files, but they are accepted by the c
 | `negative_selection` | false |
 | `classifier`, `finite`, `fitness_function`, `fs_tournament_size`, `generations`, `min_density`, `multiple_outputs`, `pr_variable`, `share_inputs`, `time_limit`, `tournament_size`, `tr_fraction` | one fixed value |
 
-In a search for regression (`EvoDAG-params -R`) the four selection parameters (`selection`, `first_selection`, `heuristic_functions` and `negative_selection`) are left out, since random selection with random negative selection is the default of classification only, and the regression search keeps sampling with the constructor's values for them. Combinations that make no sense are skipped: a `Generational` population needs `early_stopping_rounds` at least equal to `popsize`, and `early_stopping_rounds` cannot exceed the number of training examples. Each sampled configuration is trained three times, with seeds 0, 1 and 2, and the configurations are ranked by the median validation fitness of the three runs. See [Command line](cli.qmd) for the options of `EvoDAG-params`, and use `--parameters-values` to search a space of your own.
+In a search for regression (`EvoDAG-params -R`) the four selection parameters (`selection`, `first_selection`, `heuristic_functions` and `negative_selection`) take the values of the regression file (`"pearson"`, `"random"`, `"tailored"` and true) instead of those of the table, unless one is fixed; `"novelty"` and `"agreement"` are never used in regression. Its `fitness_function` is `"RSE"`, since the values of the space are classification measures. Combinations that make no sense are skipped: a `Generational` population needs `early_stopping_rounds` at least equal to `popsize`, and `early_stopping_rounds` cannot exceed the number of training examples. Each sampled configuration is trained three times, with seeds 0, 1 and 2, and the configurations are ranked by the median validation fitness of the three runs. See [Command line](cli.qmd) for the options of `EvoDAG-params`, and use `--parameters-values` to search a space of your own.

@@ -416,13 +416,66 @@ def test_regressor_params():
     params()
     os.unlink(fname)
     with open('cache.evodag') as fpt:
-        a = json.loads(fpt.read())[0]
+        records = json.loads(fpt.read())
+    a = records[0]
     assert 'classifier' in a
     assert not a['classifier']
     assert a['popsize'] == 3
     assert a['early_stopping_rounds'] == 1
+    # the regression search samples regression measures only
+    assert {r['fitness_function'] for r in records} == {'RSE'}
+    # review fix-2: the selection keys are those of the regression file
+    # (prs-fit), not sampled from the classification space
+    for r in records:
+        assert r['selection'] == 'pearson'
+        assert r['negative_selection'] is True
+        assert r['first_selection'] == 'random'
+        assert r['heuristic_functions'] == 'tailored'
+        assert 'orthogonal_selection' not in r
     os.unlink('cache.evodag')
     default_nargs()
+
+
+def test_regression_search_space_selection(monkeypatch):
+    # review fix-2: a fixed selection key is kept; novelty and agreement are
+    # never sampled in regression
+    import argparse
+    import numpy as np
+    from EvoDAG import command_line
+    captured = {}
+
+    class Stop(Exception):
+        pass
+
+    def fake_search(params, **kwargs):
+        captured.update(params)
+        raise Stop()
+    monkeypatch.setattr(command_line, 'RandomParameterSearch', fake_search)
+    space = dict(command_line.PARAMS)
+    space['selection'] = ['random', 'novelty', 'agreement', 'cosine']
+    monkeypatch.setattr(command_line, 'PARAMS', space)
+    obj = command_line.CommandLineParams.__new__(
+        command_line.CommandLineParams)
+    obj.data = argparse.Namespace(parameters_values=None, classifier=False,
+                                  parameters='p', optimize_parameters=2,
+                                  seed=0, training_set='t')
+    obj.X = np.zeros((10, 2))
+    obj.fs_type_constraint = lambda p: None
+    obj.if_type_contraint = lambda p: None
+    with pytest.raises(Stop):
+        obj.evolve({})
+    assert captured['selection'] == ['pearson']
+    assert captured['negative_selection'] == [True]
+    captured.clear()
+    with pytest.raises(Stop):
+        obj.evolve({'selection': 'cosine', 'negative_selection': False})
+    assert captured['selection'] == ['cosine']
+    assert captured['negative_selection'] == [False]
+    assert captured['first_selection'] == ['random']
+    captured.clear()
+    with pytest.raises(Stop):
+        obj.evolve({'selection': 'novelty'})
+    assert captured['selection'] == ['pearson']
     
 
 def test_time():

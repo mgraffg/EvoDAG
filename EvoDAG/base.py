@@ -29,6 +29,8 @@ from .utils import tonparray
 from .function_selection import FunctionSelection
 from .naive_bayes import NaiveBayes as NB
 from .bagging_fitness import BaggingFitness, mask_mul
+from .bagging_fitness import CLASSIFICATION_FITNESS, REGRESSION_FITNESS
+import warnings
 import time
 import importlib
 import inspect
@@ -62,9 +64,13 @@ class EvoDAG(object):
     best ranked with the scikit-learn interface (``selection`` ``"random"``,
     ``negative_selection`` false and ``fitness_function`` ``"macro-F1"``; the
     keys ``first_selection`` ``"random"`` and ``heuristic_functions``
-    ``"tailored"`` stay in the file but only the heuristics read them),
-    whereas the constructor keeps the selection by fitness (its fitness is
-    ``"macro-F1"`` as well).
+    ``"tailored"`` stay in the file but only the heuristics read them), and
+    the regression file is the configuration ``prs-fit`` of the regression
+    experiments (``selection`` ``"pearson"``, ``negative_selection`` true,
+    ``first_selection`` ``"random"``, ``heuristic_functions`` ``"tailored"``,
+    ``random_generations`` 0 and ``fitness_function`` ``"RSE"``), whereas the
+    constructor keeps the selection by fitness (its fitness is ``"macro-F1"``
+    as well).
 
     Parameters
     ----------
@@ -125,14 +131,21 @@ class EvoDAG(object):
         instead of by tournament on fitness (default 0). Key
         ``random_generations`` (0).
     fitness_function : str, optional
-        Fitness in classification (default ``"macro-F1"``); the options are
-        described in the Parameters page of the user guide. Ignored in
-        regression. Key ``fitness_function``.
+        The measure used as fitness on the training part and on the
+        validation part. In classification the default is ``"macro-F1"``
+        and the options are described in the Parameters page of the user
+        guide. In regression it is ``"RSE"`` (relative squared error, the
+        default) or ``"RAE"`` (relative absolute error); a classification
+        measure (for example ``"ER"``) is replaced by ``"RSE"`` with a
+        ``UserWarning``, and a regression measure in classification raises
+        ``ValueError``. ``None`` (the default) selects the default of the
+        task. Key ``fitness_function`` (``"macro-F1"`` in the
+        classification file, ``"RSE"`` in the regression one).
     orthogonal_selection : bool, optional
         Choose the arguments of the sum, Naive Bayes and Centroid by the
         smallest agreement with the first argument (default false). Not a key
-        of the default parameters files since the classification file sets
-        ``selection``. Ignored when ``selection`` is given.
+        of the default parameters files since both files set ``selection``.
+        Ignored when ``selection`` is given.
     orthogonal_dot_selection : bool, optional
         Choose those arguments by the smallest dot product with the first
         argument (default false). Not in the default parameters. It has
@@ -149,20 +162,20 @@ class EvoDAG(object):
         precedence over the two ``orthogonal_*`` booleans, which are then
         ignored. With a heuristic (the last five), the functions it does
         not apply to get their arguments at random. Key ``selection``
-        (``"random"`` in the classification file; the regression file does
-        not have it).
+        (``"random"`` in the classification file, ``"pearson"`` in the
+        regression one).
     first_selection : str, optional
         How the first (reference) individual of ``"agreement"``,
         ``"cosine"``, ``"pearson"`` and ``"angle"`` is chosen: ``"random"``
         (default) or ``"fitness"`` (tournament). The reference is the first
         argument of the function. Key ``first_selection`` (``"random"`` in
-        the classification file).
+        both files).
     heuristic_functions : str, optional
         ``"tailored"`` (default): the heuristic is applied only to the
         functions it was designed for (the sum, the two Naive Bayes and the
         Nearest Centroid); ``"all"``: to every function with more than one
-        argument. Key ``heuristic_functions`` (``"tailored"`` in the
-        classification file).
+        argument. Key ``heuristic_functions`` (``"tailored"`` in both
+        files).
     min_density : float, optional
         When the average fraction of non-zero values in the population is
         below it, only density safe functions are used (default 0.8). Key
@@ -235,7 +248,7 @@ class EvoDAG(object):
                  number_tries_feasible_ind=30, time_limit=None,
                  unique_individuals=True, classifier=True,
                  labels=None, all_inputs=False, random_generations=0,
-                 fitness_function='macro-F1', orthogonal_selection=False, orthogonal_dot_selection=False,
+                 fitness_function=None, orthogonal_selection=False, orthogonal_dot_selection=False,
                  min_density=0.8, multiple_outputs=False, function_selection=True,
                  fs_tournament_size=2, finite=True, pr_variable=0.33,
                  share_inputs=False, input_functions=None, F1_index=-1,
@@ -247,7 +260,8 @@ class EvoDAG(object):
         self._first_selection = first_selection
         self._heuristic_functions = heuristic_functions
         self._remove_raw_inputs = remove_raw_inputs
-        self._fitness_function = fitness_function
+        self._fitness_function = self._check_fitness_function(fitness_function,
+                                                              classifier)
         self._bagging_fitness = BaggingFitness(base=self)
         generations = np.inf if generations is None else generations
         self._pr_variable = pr_variable
@@ -309,6 +323,31 @@ class EvoDAG(object):
         self._extras = kwargs
         if self._time_limit is not None:
             self._logger.info('Time limit: %0.2f' % self._time_limit)
+
+    @staticmethod
+    def _check_fitness_function(fitness_function, classifier):
+        """The fitness function for the task: the default when it is ``None``.
+
+        In classification the default is ``"macro-F1"`` and a regression
+        measure raises ``ValueError``. In regression the default is
+        ``"RSE"``; a classification measure is replaced by ``"RSE"`` with a
+        ``UserWarning``. Unknown names are rejected by ``BaggingFitness``.
+        """
+        if classifier:
+            if fitness_function is None:
+                return 'macro-F1'
+            if fitness_function in REGRESSION_FITNESS:
+                raise ValueError("fitness_function %r is a regression measure; "
+                                 "use it with classifier=False" % fitness_function)
+            return fitness_function
+        if fitness_function is None:
+            return 'RSE'
+        if fitness_function in CLASSIFICATION_FITNESS:
+            warnings.warn("fitness_function %r is a classification measure; "
+                          "the regression uses 'RSE'" % fitness_function,
+                          UserWarning, stacklevel=3)
+            return 'RSE'
+        return fitness_function
 
     def _set_input_functions(self, input_functions):
         if input_functions is not None:
@@ -433,14 +472,16 @@ class EvoDAG(object):
         elif self._tr_fraction < 1:
             for i in range(self._number_tries_feasible_ind):
                 self._bagging_fitness.set_regression_mask(v)
-                flag = self._bagging_fitness.test_regression_mask(v)
-                if flag:
+                msg = self._bagging_fitness.regression_mask_ok(v)
+                if msg is None:
                     break
-            if not flag:
-                msg = "Unsuitable validation set (RSE: average equals zero)"
+            if msg is not None:
                 raise RuntimeError(msg)
         else:
             self._mask = 1.0
+            msg = self._bagging_fitness.regression_mask_ok(v, validation=False)
+            if msg is not None:
+                raise RuntimeError(msg)
         self._ytr = mask_mul(v, self._mask)
         self._y = v
 
@@ -864,11 +905,27 @@ class EvoDAG(object):
         """The mask of the examples the heuristics look at (training part)."""
         return self._mask_ts if self.classifier else self._mask
 
+    def _apply_mask(self, values):
+        """``values`` (a list, one array per output) multiplied by the mask.
+
+        The mask is one array, a list with one array per output (regression
+        with several outputs) or the number 1 (regression with
+        ``tr_fraction`` 1, no validation part), in which case the values are
+        returned as they are. The last two cases were added by a review fix
+        (fix-2 of #107 and #108) when the regression default became
+        ``selection="pearson"``; before, a heuristic in those cases raised.
+        """
+        m = self._selection_mask()
+        if isinstance(m, list):
+            return [au.mul(h, mi) for h, mi in zip(values, m)]
+        if not isinstance(m, np.ndarray):
+            return list(values)
+        return [au.mul(h, m) for h in values]
+
     def _masked_outputs(self, v):
         """The outputs of node ``v`` multiplied by the mask, as a list."""
         hy = v.hy if isinstance(v.hy, list) else [v.hy]
-        m = self._selection_mask()
-        return [au.mul(h, m) for h in hy]
+        return self._apply_mask(hy)
 
     def _get_args_agreement(self, func):
         """Arguments chosen by the smallest agreement with the reference."""
@@ -977,8 +1034,7 @@ class EvoDAG(object):
     def _angle_target(self):
         """The masked target, one vector per output."""
         Y = self.y if isinstance(self.y, list) else [self.y]
-        m = self._selection_mask()
-        return [au.mul(y, m) for y in Y]
+        return self._apply_mask(Y)
 
     def _angle_reference(self, first, target):
         """Unit relative semantics of ``first``; ``None`` if some output has a null error."""

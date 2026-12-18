@@ -22,6 +22,7 @@ import EvoDAG as evodag
 from EvoDAG import EvoDAG
 from .utils import tonparray
 from .utils import Inputs
+from .bagging_fitness import REGRESSION_FITNESS
 import time
 import gzip
 import json
@@ -30,6 +31,13 @@ import gc
 import pickle
 DEFAULT_PARAMETERS = os.path.join(os.path.dirname(__file__),
                                   'conf', 'default_parameters.json')
+with open(os.path.join(os.path.dirname(__file__), 'conf',
+                       'default_parameters_r.json')) as _fpt:
+    # the regression defaults; their selection keys fix those of the
+    # regression random search
+    PARAMS_R = json.loads(_fpt.read())
+REGRESSION_SELECTION = ('selection', 'first_selection',
+                        'heuristic_functions', 'negative_selection')
 try:
     from tqdm import tqdm
 except ImportError:
@@ -344,12 +352,26 @@ class CommandLineParams(CommandLine):
                     params[k] = [v]
         self.fs_type_constraint(params)
         if not self.data.classifier and not self.data.parameters_values:
-            # the selection keys are the defaults of classification only;
-            # the regression search must not sample them.
-            for key in ('selection', 'first_selection',
-                        'heuristic_functions', 'orthogonal_selection',
-                        'negative_selection'):
-                params.pop(key, None)
+            # the selection keys of the space are those of classification;
+            # the regression search uses the values of the regression file
+            # (prs-fit), unless one was fixed. novelty and agreement are
+            # never sampled in regression (novelty raises there and agreement
+            # compares labels).
+            for key in REGRESSION_SELECTION:
+                if key in kw and kw[key] is not None:
+                    continue
+                params[key] = [PARAMS_R[key]]
+            params['selection'] = [x for x in params['selection']
+                                   if x not in ('novelty', 'agreement')]
+            if not len(params['selection']):
+                params['selection'] = [PARAMS_R['selection']]
+            params.pop('orthogonal_selection', None)
+            # the measures of the space are those of classification; the
+            # regression search samples the regression measures only (RSE
+            # unless one was fixed)
+            ff = [x for x in params.get('fitness_function', [])
+                  if x in REGRESSION_FITNESS]
+            params['fitness_function'] = ff if len(ff) else ['RSE']
         self.if_type_contraint(params)
         parameters = self.data.parameters
         if parameters is None:
