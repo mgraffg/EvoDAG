@@ -162,3 +162,74 @@ def test_inputs():
     inputs = Inputs()
     X, y = inputs.read_data_json(None, D)
     
+
+
+# review fix-3 (#107, #108): the indices of the search space must not depend
+# on the 32-bit default integers of Windows (EvoDAG-params failed there)
+
+def _search_digest(configurations):
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(configurations, sort_keys=True)
+                          .encode()).hexdigest()
+
+
+def test_random_parameter_search_sequence_is_pinned():
+    # recorded with the code before the fix; the draws must not change
+    # the space is read from its file: other tests change the PARAMS global
+    import json
+    import os
+    import EvoDAG
+    from EvoDAG.utils import RandomParameterSearch
+    fname = os.path.join(os.path.dirname(EvoDAG.__file__), 'conf',
+                         'parameter_values.json')
+    with open(fname) as fpt:
+        space = json.load(fpt)
+    rs = RandomParameterSearch(params=space, npoints=20,
+                               training_size=1000, seed=3)
+    assert len(rs) == 13045963161600
+    big = [c for c in rs]
+    assert [(c['popsize'], c['Add']) for c in big[:3]] == [
+        (1000, 10), (500, 2), (200, 10)]
+    assert _search_digest(big) == (
+        'c52ea2f6fe525e6583cb8d24b642d03d10d52acb69c566968478dce7051fe4d0')
+    # a small space, where the draws collide and randint is used
+    small = [c for c in RandomParameterSearch(
+        params={'a': [1, 2, 3], 'b': ['x', 'y', 'z', 'w']}, npoints=12,
+        training_size=1000, seed=0)]
+    assert [(c['a'], c['b']) for c in small] == [
+        (2, 'w'), (3, 'y'), (1, 'w'), (3, 'z'), (1, 'z'), (2, 'y'),
+        (3, 'w'), (1, 'x'), (2, 'z'), (3, 'x'), (2, 'x'), (1, 'x')]
+
+
+def test_random_parameter_search_beyond_32_bits(monkeypatch):
+    # every draw of uniform is the same, so randint is called with the size
+    # of a space larger than 2**32; randint must be asked for 64 bits, which
+    # is what fails on Windows when the default integer (32 bits) is used
+    import numpy as np
+    from EvoDAG.utils import RandomParameterSearch
+    params = {'p%02d' % i: list(range(3)) for i in range(25)}
+    rs = RandomParameterSearch(params=params, npoints=4, training_size=1000,
+                               seed=0)
+    assert len(rs) == 3 ** 25 and len(rs) > 2 ** 32
+    randint = np.random.randint
+    calls = []
+
+    def strict_randint(high, *args, dtype=int, **kwargs):
+        calls.append(high)
+        if dtype is int or np.dtype(dtype).itemsize < 8:
+            # what Windows does with the default integer
+            if high > np.iinfo(np.int32).max:
+                raise ValueError('high is out of bounds for int32')
+        return randint(high, *args, dtype=dtype, **kwargs)
+    monkeypatch.setattr(np.random, 'uniform', lambda a, b: b * 0.75)
+    monkeypatch.setattr(np.random, 'randint', strict_randint)
+    configurations = [c for c in rs]
+    assert len(configurations) == 4
+    assert calls and all(h == 3 ** 25 for h in calls)
+    for c in configurations:
+        assert set(c) == set(params)
+    # an index beyond 2**32 decomposes into the parameter choices
+    key = 3 ** 25 - 1
+    assert rs[key] == {k: 2 for k in params}
+    assert rs[np.uint64(key)] == rs[key]
