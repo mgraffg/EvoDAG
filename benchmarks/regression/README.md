@@ -520,6 +520,108 @@ Friedman test p-value over the 35 complete datasets: 4.37e-87.
 
 Friedman test p-value over the 35 complete datasets: 2.31e-158.
 
+### Pairwise tests and the regression default
+
+The Friedman test of the nine configurations (p = 0.000729) says that some
+of them differ, not which pairs. `pairwise.py` runs the pairwise tests that
+decide whether a configuration should replace `default` in regression:
+
+```bash
+.venv/bin/python benchmarks/regression/pairwise.py
+.venv/bin/python benchmarks/regression/pairwise.py --output pairwise.md --repeats 1 --root DIR
+```
+
+Method: a two-sided Wilcoxon signed-rank test (`scipy.stats.wilcoxon`,
+`zero_method="wilcox"`) on the paired per-dataset mean test RMSEs of each of
+the 36 pairs, with Holm's correction over the 36 tests, and the Nemenyi
+critical difference of the average ranks (Demšar 2006) as a global view. It
+reads the results that `summary.py` reads (`--repeats` is 1 by default, the
+scope of the campaign; `--output` and `--root` as in `summary.py`) and uses the
+datasets where every configuration has a result, here all 35. A pair whose
+RMSEs are equal on every dataset is not tested and gets p = 1 (none is here);
+scipy is optional, and without it only the ranks and the critical difference
+are printed. The numbers below were made with
+`.venv/bin/python benchmarks/regression/pairwise.py --output experiments/regression/pairwise.md`.
+
+`default` and the three best configurations by average rank (the ratio is the
+median over the datasets of the RMSE of the first divided by that of the
+second; wins and losses are the datasets where the first has a lower or a
+higher RMSE):
+
+| pair (a vs b) | median RMSE ratio a / b | datasets a < b | datasets a > b | p | Holm p | significant |
+|---|---:|---:|---:|---:|---:|---:|
+| prs-fit vs ads-fit--fit | 1.0000 | 17 | 18 | 0.5988 | 1 | no |
+| prs-fit vs sim-fit | 0.9991 | 23 | 12 | 0.09677 | 1 | no |
+| prs-fit vs default | 0.9973 | 22 | 13 | 0.01013 | 0.3242 | no |
+| ads-fit--fit vs sim-fit | 0.9996 | 20 | 15 | 0.8652 | 1 | no |
+| ads-fit--fit vs default | 0.9995 | 20 | 15 | 0.7402 | 1 | no |
+| sim-fit vs default | 0.9985 | 23 | 12 | 0.01508 | 0.4373 | no |
+
+Nemenyi critical difference at alpha 0.05 (k = 9, N = 35, q = 3.102):
+CD = 2.03. Within CD of the best (`prs-fit`, 3.89): `prs-fit`,
+`ads-fit--fit`, `sim-fit`, `prs-rnd`, `sim-rnd`, `default` and `fit-fit`;
+only `ads-rnd` (6.03) and `rnd-rnd` (6.17) are farther.
+
+All 36 pairs, `a` being the configuration with the better average rank:
+
+| pair (a vs b) | median RMSE ratio a / b | datasets a < b | datasets a > b | p | Holm p | significant |
+|---|---:|---:|---:|---:|---:|---:|
+| prs-fit vs ads-fit--fit | 1.0000 | 17 | 18 | 0.5988 | 1 | no |
+| prs-fit vs sim-fit | 0.9991 | 23 | 12 | 0.09677 | 1 | no |
+| prs-fit vs prs-rnd | 0.9997 | 22 | 13 | 0.08104 | 1 | no |
+| prs-fit vs sim-rnd | 0.9985 | 21 | 14 | 0.2516 | 1 | no |
+| prs-fit vs default | 0.9973 | 22 | 13 | 0.01013 | 0.3242 | no |
+| prs-fit vs fit-fit | 0.9959 | 23 | 12 | 0.2726 | 1 | no |
+| prs-fit vs ads-rnd | 0.9931 | 25 | 10 | 0.008678 | 0.2864 | no |
+| prs-fit vs rnd-rnd | 0.9955 | 26 | 9 | 0.0009603 | 0.03457 | yes |
+| ads-fit--fit vs sim-fit | 0.9996 | 20 | 15 | 0.8652 | 1 | no |
+| ads-fit--fit vs prs-rnd | 0.9997 | 21 | 14 | 0.9678 | 1 | no |
+| ads-fit--fit vs sim-rnd | 0.9996 | 20 | 15 | 0.8779 | 1 | no |
+| ads-fit--fit vs default | 0.9995 | 20 | 15 | 0.7402 | 1 | no |
+| ads-fit--fit vs fit-fit | 0.9968 | 23 | 12 | 0.4809 | 1 | no |
+| ads-fit--fit vs ads-rnd | 0.9917 | 23 | 12 | 0.09022 | 1 | no |
+| ads-fit--fit vs rnd-rnd | 0.9969 | 26 | 9 | 0.03271 | 0.7851 | no |
+| sim-fit vs prs-rnd | 0.9998 | 18 | 17 | 0.7158 | 1 | no |
+| sim-fit vs sim-rnd | 1.0000 | 18 | 16 | 0.8308 | 1 | no |
+| sim-fit vs default | 0.9985 | 23 | 12 | 0.01508 | 0.4373 | no |
+| sim-fit vs fit-fit | 0.9965 | 23 | 12 | 0.3423 | 1 | no |
+| sim-fit vs ads-rnd | 0.9876 | 25 | 10 | 0.01582 | 0.4373 | no |
+| sim-fit vs rnd-rnd | 0.9961 | 24 | 11 | 0.001428 | 0.04997 | yes |
+| prs-rnd vs sim-rnd | 0.9994 | 21 | 14 | 0.1397 | 1 | no |
+| prs-rnd vs default | 0.9982 | 21 | 14 | 0.02196 | 0.5711 | no |
+| prs-rnd vs fit-fit | 0.9962 | 22 | 13 | 0.3855 | 1 | no |
+| prs-rnd vs ads-rnd | 0.9935 | 24 | 11 | 0.02196 | 0.5711 | no |
+| prs-rnd vs rnd-rnd | 0.9978 | 24 | 11 | 0.01013 | 0.3242 | no |
+| sim-rnd vs default | 0.9997 | 18 | 17 | 0.2383 | 1 | no |
+| sim-rnd vs fit-fit | 0.9966 | 22 | 13 | 0.4809 | 1 | no |
+| sim-rnd vs ads-rnd | 0.9895 | 25 | 10 | 0.01508 | 0.4373 | no |
+| sim-rnd vs rnd-rnd | 0.9965 | 24 | 11 | 0.007408 | 0.2519 | no |
+| default vs fit-fit | 0.9969 | 19 | 16 | 0.8652 | 1 | no |
+| default vs ads-rnd | 0.9972 | 21 | 14 | 0.318 | 1 | no |
+| default vs rnd-rnd | 0.9991 | 23 | 12 | 0.01121 | 0.3364 | no |
+| fit-fit vs ads-rnd | 1.0026 | 15 | 20 | 0.6563 | 1 | no |
+| fit-fit vs rnd-rnd | 1.0003 | 17 | 18 | 0.9549 | 1 | no |
+| ads-rnd vs rnd-rnd | 1.0000 | 17 | 18 | 0.9935 | 1 | no |
+
+(`sim-fit` and `sim-rnd` have the same RMSE on one dataset, which the test
+leaves out.) Only two pairs are significant after Holm's correction, `prs-fit`
+and `sim-fit` against `rnd-rnd`, the last configuration; no configuration is
+significantly better or worse than `default`.
+
+**Recommendation: keep `default` as the regression default.** `prs-fit` has
+the best average rank (3.89 against 5.17) and a lower RMSE than `default` on
+22 of the 35 datasets, but the margin is small (median RMSE ratio 0.9973,
+0.27 %) and not significant once the 36 tests are corrected (raw p 0.0101,
+Holm p 0.324); `sim-fit` (Holm p 0.437) and `ads-fit--fit` (Holm p 1) do not
+beat `default` either, and the three best configurations are statistically
+tied with each other (Holm p 1 for each of their pairs). If a change were made
+anyway, `prs-fit` would be the candidate: it is first by average rank and it
+costs about as much as `default` (242 against 183 CPU hours in this campaign),
+whereas `ads-fit--fit`, tied with it, costs about 3–4 times as much (838). The
+evidence is limited to repeat 0, the 35 datasets of OpenML-CTR23 and RMSE.
+Changing `default_parameters_r.json` is a separate step: it changes the
+results of `EvoDAGRegressor` and re-records the regression golden files.
+
 ## Classification and regression
 
 `compare.py` puts the two campaigns side by side: the classification
