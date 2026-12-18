@@ -434,15 +434,18 @@ class RandomParameterSearch(object):
             pass
 
     def __len__(self):
+        # Python int arithmetic (review fix-3 of #107 and #108): the size of
+        # the space exceeds 2**32, and np.uint is 32 bits on Windows
         if self._len is None:
-            _ = np.array([len(x[1]) for x in self._params], dtype=np.uint)
-            _ = np.prod(_)
-            assert _ >= 0
-            self._len = _
+            _len = 1
+            for x in self._params:
+                _len *= len(x[1])
+            self._len = _len
         return self._len
 
     def __getitem__(self, key):
         res = {}
+        key = int(key)
         lens = [len(x[1]) for x in self._params]
         for l, k_v in zip(lens, self._params):
             k, v = k_v
@@ -473,13 +476,15 @@ class RandomParameterSearch(object):
         _len = self.__len__()
         npoints = self._npoints if _len > self._npoints else _len
         while npoints:
-            k = np.round(np.random.uniform(0, _len)).astype(np.uint)
+            # explicit 64-bit integers and Python ints (review fix-3 of #107
+            # and #108): the default integer of randint and np.uint are 32
+            # bits on Windows; on Linux and macOS they were already 64 bits,
+            # so the draws and the configurations are the same as before
+            k = int(np.round(np.random.uniform(0, _len)).astype(np.uint64))
             if len(m) == _len:
                 return
             while k in m:
-                # uint64: the default dtype is int32 on Windows, smaller than
-                # the search space; the draws are the same as with int64
-                k = np.random.randint(_len, dtype=np.uint64)
+                k = int(np.random.randint(_len, dtype=np.int64))
             m[k] = 1
             p = self[k]
             if self.constraints(p):

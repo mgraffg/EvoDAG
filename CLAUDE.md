@@ -28,12 +28,15 @@ Modules in the order the data flows; each is documented in the developer referen
   `Generational`), tournament and negative selection, the early stopping individual, and the
   tournament that chooses a function. Parent selection by agreement or dot product is in
   `EvoDAG/base.py` (`orthogonal_selection`, `orthogonal_dot_selection`). The engine parameters `selection`,
-  `first_selection` and `heuristic_functions` (keys of the classification file; `None`, `"random"` and `"tailored"` in the constructor) select the schemes of the selection article (fitness,
+  `first_selection` and `heuristic_functions` (keys of both default files; `None`, `"random"` and `"tailored"` in the constructor) select the schemes of the selection article (fitness,
   random, agreement, cosine, Pearson, angle-driven, novelty search) and override the two `orthogonal_*` flags.
   The classification defaults are the configuration `rnd-rnd` of the selection experiments, the best ranked with the
   scikit-learn interface (`selection` `"random"`, `negative_selection` false, `fitness_function` `"macro-F1"`;
   `first_selection` `"random"` and `heuristic_functions` `"tailored"` stay in the file and only the heuristics read
-  them); regression uses the tournaments on fitness.
+  them). The regression defaults are the configuration `prs-fit` of the regression experiments
+  (`selection` `"pearson"`, `negative_selection` true, `first_selection` `"random"`, `heuristic_functions`
+  `"tailored"`, `random_generations` 0, `fitness_function` `"RSE"`), adopted by the maintainer after the pairwise
+  tests of `benchmarks/regression/pairwise.py`; the engine constructor keeps the tournaments on fitness.
 - **`EvoDAG/node.py` and `EvoDAG/naive_bayes.py`.** An individual is a node: `Variable` or a
   `Function` subclass. A node stores the positions of its arguments in the history
   (`population.hist`), its `weight`, `height` and fitness. `hy` holds its values on the training
@@ -44,7 +47,10 @@ Modules in the order the data flows; each is documented in the developer referen
   predicted labels of its outputs (`labels`, read by the agreement heuristic); the cache is dropped whenever
   `hy` is replaced or released and it is not part of a stored model.
 - **`EvoDAG/bagging_fitness.py`.** The training/validation split (`tr_fraction`), the masks and
-  the fitness on each part. A fit is deterministic for a fixed `seed`.
+  the fitness on each part. A fit is deterministic for a fixed `seed`. In regression
+  `fitness_function` is `"RSE"` (default) or `"RAE"`, the same measure on the training and the
+  validation parts; the engine replaces a classification name given in regression by `"RSE"` with
+  a `UserWarning`.
 - **`EvoDAG/model.py`.** `Model` (the nodes the early stopping individual depends on, with their
   weights), `Ensemble` and `EvoDAGE` (members with seeds `seed`, `seed + 1`, ...; classes by
   majority vote, median for `decision_function`). `EvoDAGE.fit` returns an `Ensemble`.
@@ -96,7 +102,9 @@ Modules in the order the data flows; each is documented in the developer referen
   ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
   `benchmarks/regression/submit.py` (the Slurm job arrays), `benchmarks/regression/summary.py` (the ranked Markdown
   tables of RMSE, R² and training time) and `benchmarks/regression/compare.py` (EvoDAG in classification and in
-  regression, ranked among the systems of both tasks; it reads the stored results of both campaigns); their data and results go to the regression subdirectory
+  regression, ranked among the systems of both tasks; it reads the stored results of both campaigns) and
+  `benchmarks/regression/pairwise.py` (Wilcoxon tests with Holm's correction on every pair of configurations and the
+  Nemenyi critical difference, to choose the regression default); their data and results go to the regression subdirectory
   of the ignored experiments directory.
   `scripts/`: the PyPI version check.
 - `.github/workflows/`: `.github/workflows/test.yml`, `.github/workflows/website.yml`,
@@ -215,5 +223,5 @@ unless asked. The conda-forge feedstock is a separate repository.
   `tests/test_packaging.py`, `tests/test_public_api.py` and `tests/test_golden.py`. The selection
   schemes are in `tests/test_selection.py`, the optimisations in `tests/test_optimisations.py`,
   and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`,
-  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py`, `tests/test_regression_compare.py` and `tests/test_ecj2022_parity.py`.
+  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py`, `tests/test_regression_compare.py`, `tests/test_regression_pairwise.py` and `tests/test_ecj2022_parity.py`.
 - The package supports Python 3.11 or newer (`requires-python` in `pyproject.toml`).
