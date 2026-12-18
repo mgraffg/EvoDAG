@@ -89,6 +89,16 @@ def test_iter_params():
     assert len(args) == 4
 
 
+def test_iter_params_repeated_draw_large_space(monkeypatch):
+    """A repeated draw is redrawn also when the space is larger than int32 (Windows)."""
+    from EvoDAG.utils import RandomParameterSearch
+    rs = RandomParameterSearch(npoints=3)
+    assert len(rs) > np.iinfo(np.int32).max
+    # every first draw is the same point, so the redraw is used
+    monkeypatch.setattr(np.random, 'uniform', lambda low, high: 0.0)
+    assert len([x for x in rs]) == 3
+
+
 def test_constraints():
     from EvoDAG.utils import RandomParameterSearch
     params = dict(popsize=[100, 1000],

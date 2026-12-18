@@ -477,7 +477,9 @@ class RandomParameterSearch(object):
             if len(m) == _len:
                 return
             while k in m:
-                k = np.random.randint(_len)
+                # uint64: the default dtype is int32 on Windows, smaller than
+                # the search space; the draws are the same as with int64
+                k = np.random.randint(_len, dtype=np.uint64)
             m[k] = 1
             p = self[k]
             if self.constraints(p):
