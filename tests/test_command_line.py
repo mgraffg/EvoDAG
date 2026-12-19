@@ -344,6 +344,36 @@ def test_decision_function():
     default_nargs()
 
 
+def test_decision_function_regression():
+    import os
+    from EvoDAG.command_line import params, train, predict
+    fname = training_set()
+    sys.argv = ['EvoDAG', '-R', '--parameters',
+                'cache.evodag', '-p3', '-e1',
+                '-r', '1', fname]
+    params()
+    sys.argv = ['EvoDAG', '--parameters', 'cache.evodag',
+                '-n2',
+                '--model', 'model.evodag',
+                '--test', fname, fname]
+    train()
+    sys.argv = ['EvoDAG', '--output', 'output.evodag',
+                '--decision-function',
+                '--model', 'model.evodag', fname]
+    predict()
+    with open('output.evodag') as fpt:
+        lines = fpt.read().split('\n')
+    os.unlink(fname)
+    os.unlink('cache.evodag')
+    os.unlink('model.evodag')
+    os.unlink('output.evodag')
+    default_nargs()
+    # one value per example
+    assert len(lines) == X.shape[0]
+    assert all(len(l.split(',')) == 1 for l in lines)
+    [float(l) for l in lines]
+
+
 def test_random_generations():
     import os
     import json

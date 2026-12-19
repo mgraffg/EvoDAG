@@ -587,6 +587,9 @@ class CommandLinePredict(CommandLine):
             hy = "\n".join([",".join([str(i) for i in x]) for x in hy])
         elif self.data.decision_function:
             hy = m.decision_function(self.Xtest, cpu_cores=self.data.cpu_cores)
+            if hy.ndim == 1:
+                # regression with one output: one value per example
+                hy = hy[:, np.newaxis]
             hy = "\n".join([",".join([str(i) for i in x]) for x in hy])
         else:
             hy = self.id2label(m.predict(self.Xtest, cpu_cores=self.data.cpu_cores))
