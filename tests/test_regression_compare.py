@@ -26,8 +26,13 @@ def load(name, filename):
 
 compare = load("regression_compare", "compare.py")
 
+# every configuration but default (review fix-1 added the agreement and -all
+# configurations to regression)
 SHARED = ["fit-fit", "rnd-rnd", "sim-rnd", "sim-fit", "prs-rnd", "prs-fit",
-          "ads-rnd", "ads-fit--fit"]
+          "ads-rnd", "ads-fit--fit",
+          "agr-rnd", "agr-fit", "agr-rnd-all", "agr-fit-all", "sim-rnd-all",
+          "sim-fit-all", "prs-rnd-all", "prs-fit-all", "agr-fit--fit",
+          "agr-rnd--fit", "ads-rnd-all", "ads-fit--fit-all"]
 
 
 def test_shared_configurations_and_common_pairs():
@@ -91,7 +96,13 @@ def write_trees(root, missing_regression=None):
     (root / "data").mkdir(parents=True)
     (root / "data" / "manifest.json").write_text(json.dumps(
         [{"name": d} for d in ("c1", "c2")]))
-    cls_systems = list(ecj_configs.CONFIGS) + ecj_configs.SKLEARN_NAMES
+    # the shared configurations in the regression order (since review fix-1
+    # the two tasks list them in different orders), so that their orders in
+    # the two tasks are exactly opposite
+    shared = [s for s in configs.CONFIGS if s in ecj_configs.CONFIGS]
+    cls_systems = (shared + [s for s in ecj_configs.CONFIGS
+                             if s not in shared]
+                   + ecj_configs.SKLEARN_NAMES)
     for d in ("c1", "c2"):
         for k, s in enumerate(cls_systems):
             if s in ecj_configs.CONFIGS:

@@ -97,7 +97,7 @@ Modules in the order the data flows; each is documented in the developer referen
   their data and results go to a directory named experiments at the repository root that git ignores.
   `benchmarks/regression/` holds the survey of regression benchmarks (`benchmarks/regression/README.md`, which
   chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
-  splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the nine
+  splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the twenty-one
   regression configurations and the seventeen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
   ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
   `benchmarks/regression/submit.py` (the Slurm job arrays), `benchmarks/regression/summary.py` (the ranked Markdown
@@ -140,7 +140,7 @@ network). `website/figures/make_figures.py` needs Graphviz (`dot`); `scripts/che
 queries PyPI.
 The full campaign of the selection heuristics experiments is thousands of CPU hours on Slurm and is launched
 by the maintainer; the dry run prints the `sbatch` commands and writes nothing (it needs the prepared datasets).
-The same holds for the regression campaign (`benchmarks/regression/submit.py`, 216 000 members); its smoke run and
+The same holds for the regression campaign (`benchmarks/regression/submit.py`, 504 000 members); its smoke run and
 the campaign are launched by the maintainer too.
 The parity check is the bit-level check for any change that claims to be an optimisation: record the reference before the
 change and check after it (about a minute and a half each).

@@ -167,23 +167,43 @@ whole `params` of `EvoDAGRegressor`: the regression file (without `seed` and
 configuration has `time_limit` `None`, so no result depends on the speed of a
 node.
 
-| name | `selection` | `negative_selection` | `first_selection` | other keys |
-|---|---|---|---|---|
-| `default` | (none: tournaments on fitness) | (file) | (none) | `random_generations` 1 of the file |
-| `fit-fit` | `fitness` | true | `random` | `random_generations` 0 |
-| `rnd-rnd` | `random` | false | `random` | `random_generations` 0 |
-| `sim-rnd` | `cosine` | false | `random` | `random_generations` 0 |
-| `sim-fit` | `cosine` | true | `random` | `random_generations` 0 |
-| `prs-rnd` | `pearson` | false | `random` | `random_generations` 0 |
-| `prs-fit` | `pearson` | true | `random` | `random_generations` 0 |
-| `ads-rnd` | `angle` | false | `random` | `random_generations` 0 |
-| `ads-fit--fit` | `angle` | true | `fitness` | `random_generations` 0 |
+| name | `selection` | `negative_selection` | `first_selection` | `heuristic_functions` | other keys |
+|---|---|---|---|---|---|
+| `default` | (file) | (file) | (file) | (file) | none: the regression file |
+| `fit-fit` | `fitness` | true | `random` | `tailored` | `random_generations` 0 |
+| `rnd-rnd` | `random` | false | `random` | `tailored` | `random_generations` 0 |
+| `sim-rnd` | `cosine` | false | `random` | `tailored` | `random_generations` 0 |
+| `sim-fit` | `cosine` | true | `random` | `tailored` | `random_generations` 0 |
+| `prs-rnd` | `pearson` | false | `random` | `tailored` | `random_generations` 0 |
+| `prs-fit` | `pearson` | true | `random` | `tailored` | `random_generations` 0 |
+| `ads-rnd` | `angle` | false | `random` | `tailored` | `random_generations` 0 |
+| `ads-fit--fit` | `angle` | true | `fitness` | `tailored` | `random_generations` 0 |
+| `agr-rnd` | `agreement` | false | `random` | `tailored` | `random_generations` 0 |
+| `agr-fit` | `agreement` | true | `random` | `tailored` | `random_generations` 0 |
+| `agr-rnd-all` | `agreement` | false | `random` | `all` | `random_generations` 0 |
+| `agr-fit-all` | `agreement` | true | `random` | `all` | `random_generations` 0 |
+| `sim-rnd-all` | `cosine` | false | `random` | `all` | `random_generations` 0 |
+| `sim-fit-all` | `cosine` | true | `random` | `all` | `random_generations` 0 |
+| `prs-rnd-all` | `pearson` | false | `random` | `all` | `random_generations` 0 |
+| `prs-fit-all` | `pearson` | true | `random` | `all` | `random_generations` 0 |
+| `agr-fit--fit` | `agreement` | true | `fitness` | `tailored` | `random_generations` 0 |
+| `agr-rnd--fit` | `agreement` | false | `fitness` | `tailored` | `random_generations` 0 |
+| `ads-rnd-all` | `angle` | false | `random` | `all` | `random_generations` 0 |
+| `ads-fit--fit-all` | `angle` | true | `fitness` | `all` | `random_generations` 0 |
 
-The selection configurations have `heuristic_functions` `"tailored"` (in
-regression, the sum) and `random_generations` 0, as in `benchmarks/ecj2022/`,
-so that the scheme acts from the first offspring. Novelty search is not
-implemented in regression and agreement compares predicted labels, so neither
-is here; the `-all` variants are left out to keep the campaign affordable.
+The twenty selection configurations are those of `benchmarks/ecj2022/`, with
+the same names and the same `selection`, `negative_selection`,
+`first_selection` and `heuristic_functions`, but `nvs-rnd`: novelty search is
+not implemented in regression. They have `random_generations` 0, as in
+`benchmarks/ecj2022/`, so that the scheme acts from the first offspring, and an
+explicit `first_selection` and `heuristic_functions` (`"tailored"` is, in
+regression, the sum; `"all"`, the `-all` names, applies the heuristic to every
+function). In regression the agreement compares the signs of the outputs. The
+first eight selection configurations were those of the campaigns of repeat 0;
+the agreement configurations and the `-all` variants (the last twelve rows)
+were added afterwards and run on repeat 0 on their own (see "Status and next
+step"); they are last in `CONFIGS`, so the task files of the others did not
+change.
 `QUICK` is `popsize` 50 and `early_stopping_rounds` 50 with 3 members instead
 of 30.
 
@@ -313,7 +333,7 @@ works.
 - `--smoke` is the five smallest datasets of the manifest (forest_fires,
   student_performance_por, energy_efficiency, cars and QSAR_fish_toxicity),
   in quick mode, repeat 0 and fold 0 only, every configuration and every
-  regressor: 45 EvoDAG units and 85 fits, minutes on the cluster.
+  regressor: 105 EvoDAG units and 85 fits, minutes on the cluster.
 - `--status` prints, per dataset and configuration, the units finished,
   partial, failed and missing, the folds of the regressors and the jobs in
   the queue; `--wait SECONDS` submits nothing, waits until the queue has no
@@ -321,10 +341,12 @@ works.
 
 ### Cost
 
-The campaign has 9 configurations × 800 (repeat, fold) pairs = 7 200 EvoDAG
-units, that is 216 000 members, plus 17 regressors × 800 folds = 13 600
-scikit-learn fits; `--dry-run` prints 70 arrays (one EvoDAG array and one
-scikit-learn array per dataset; the 10 × 10 tasks have 900 units per array).
+The campaign has 21 configurations × 800 (repeat, fold) pairs = 16 800
+EvoDAG units, that is 504 000 members, plus 17 regressors × 800 folds = 13 600
+scikit-learn fits; on an empty results directory `--dry-run` prints 80 arrays
+(one scikit-learn array per dataset, one EvoDAG array of 210 units for each
+10-fold task and three, of 1 000, 1 000 and 100 units, for each 10 × 10
+task).
 Measured on the maintainer's login node (one core per member): the quick
 EvoDAG unit `--dataset forest_fires --config rnd-rnd --repeat 0 --fold 0
 --quick --workers 3` took 2.3 s wall-clock (0.1 s of fitting for its three
@@ -356,7 +378,7 @@ incomplete for that system. An EvoDAG unit counts only with the expected
 number of members (30, or 3 with `--quick`) and `"interface": "sklearn"`, and
 a scikit-learn fold with an `error` counts as missing. The four tables:
 
-1. the test RMSE of the nine EvoDAG configurations;
+1. the test RMSE of the EvoDAG configurations;
 2. the test RMSE of the configurations and the seventeen scikit-learn
    regressors together;
 3. the test R² of the same systems (higher is better);
@@ -648,10 +670,11 @@ of both and runs nothing.
 .venv/bin/python benchmarks/regression/compare.py --output compare.md --repeats 1 --root DIR
 ```
 
-It ranks only the systems that exist in both tasks: the 8 EvoDAG
-configurations of both (`fit-fit`, `rnd-rnd`, `sim-rnd`, `sim-fit`, `prs-rnd`,
-`prs-fit`, `ads-rnd`, `ads-fit--fit`; regression's `default` has no
-classification counterpart and is left out) and the 12 scikit-learn
+It ranks only the systems that exist in both tasks: the EvoDAG
+configurations whose name is in both `configs.py` (`shared_configs()`; in the
+results below, the 8 of the campaign of repeat 0: `fit-fit`, `rnd-rnd`,
+`sim-rnd`, `sim-fit`, `prs-rnd`, `prs-fit`, `ads-rnd`, `ads-fit--fit`;
+regression's `default` has no classification counterpart and is left out) and the 12 scikit-learn
 algorithms with a counterpart in both (`CLASSIFIER_COUNTERPARTS`, shown as
 `Regressor / Classifier` when the names differ). It prints the rank analysis
 first, then the two analyses below. On every dataset the systems
@@ -896,3 +919,26 @@ were not rerun and are shared by both campaigns.
 
 Repeats 1 to 9 of the five 10 × 10-CV tasks were not run and are left for a
 later campaign.
+
+### The agreement configurations and the `-all` variants
+
+The first campaigns had 8 of the 21 configurations of `benchmarks/ecj2022/`:
+the six agreement configurations and the six `-all` variants had been left
+out (the `-all` variants to keep the campaign affordable). A review of the run
+of the Performance page (fix-1) added the twelve to `configs.py`, so that every
+configuration of the classification experiments that runs in regression is
+here; only `nvs-rnd` is missing, because novelty search is not implemented in
+regression. The twelve were submitted for repeat 0 on 2026-12-18 with
+
+```bash
+.venv/bin/python benchmarks/regression/submit.py --repeats 1 --no-sklearn --configs agr-rnd agr-fit agr-rnd-all agr-fit-all sim-rnd-all sim-fit-all prs-rnd-all prs-fit-all agr-fit--fit agr-rnd--fit ads-rnd-all ads-fit--fit-all
+```
+
+(12 × 350 = 4 200 units, 126 000 members), with the same commit for every
+unit; each `result.json` records it. Their results are pending: the tables of
+this file, `compare.py` above and the Performance page still have the first 9
+configurations, and are redone when the jobs finish. `compare.py` takes the
+shared configurations by name, so it will rank the 20 shared configurations
+once their results exist. The Nemenyi table of `pairwise.py` (Demšar 2006)
+stops at 10 systems, so with the 21 configurations it reports the critical
+difference as not computed.

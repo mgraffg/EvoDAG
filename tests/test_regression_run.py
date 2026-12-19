@@ -79,27 +79,88 @@ def stamps(directory):
 
 # -- configurations --------------------------------------------------------
 
-def test_the_nine_configurations():
+# the eight configurations of the campaign of repeat 0, as they were before
+# the twelve others were added (review fix-1): their parameters must not change
+FIRST_EIGHT = {
+    "fit-fit": ("fitness", True, "random"),
+    "rnd-rnd": ("random", False, "random"),
+    "sim-rnd": ("cosine", False, "random"),
+    "sim-fit": ("cosine", True, "random"),
+    "prs-rnd": ("pearson", False, "random"),
+    "prs-fit": ("pearson", True, "random"),
+    "ads-rnd": ("angle", False, "random"),
+    "ads-fit--fit": ("angle", True, "fitness"),
+}
+
+
+def load_ecj2022_configs():
+    "``benchmarks/ecj2022/configs.py`` loaded by path"
+    name = "ecj2022_configs_for_regression_tests"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(
+        name, ROOT / "benchmarks" / "ecj2022" / "configs.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_configurations_of_classification_but_novelty_search():
     assert list(configs.CONFIGS) == [
         "default", "fit-fit", "rnd-rnd", "sim-rnd", "sim-fit", "prs-rnd",
-        "prs-fit", "ads-rnd", "ads-fit--fit"]
+        "prs-fit", "ads-rnd", "ads-fit--fit",
+        "agr-rnd", "agr-fit", "agr-rnd-all", "agr-fit-all", "sim-rnd-all",
+        "sim-fit-all", "prs-rnd-all", "prs-fit-all", "agr-fit--fit",
+        "agr-rnd--fit", "ads-rnd-all", "ads-fit--fit-all"]
     assert configs.CONFIGS["default"] == {"time_limit": None}
-    assert configs.CONFIGS["ads-fit--fit"] == dict(
+    # the first eight are unchanged
+    for name, (selection, negative, first) in FIRST_EIGHT.items():
+        assert configs.CONFIGS[name] == dict(
+            random_generations=0, time_limit=None, selection=selection,
+            negative_selection=negative, first_selection=first,
+            heuristic_functions="tailored"), name
+    assert configs.CONFIGS["agr-rnd--fit"] == dict(
+        random_generations=0, time_limit=None, selection="agreement",
+        negative_selection=False, first_selection="fitness",
+        heuristic_functions="tailored")
+    assert configs.CONFIGS["ads-fit--fit-all"] == dict(
         random_generations=0, time_limit=None, selection="angle",
         negative_selection=True, first_selection="fitness",
-        heuristic_functions="tailored")
-    assert configs.CONFIGS["rnd-rnd"]["selection"] == "random"
-    assert configs.CONFIGS["rnd-rnd"]["negative_selection"] is False
-    assert configs.CONFIGS["sim-fit"]["selection"] == "cosine"
-    assert configs.CONFIGS["prs-rnd"]["selection"] == "pearson"
+        heuristic_functions="all")
     for name, config in configs.CONFIGS.items():
-        assert config.get("selection") not in ("novelty", "agreement"), name
+        assert config.get("selection") != "novelty", name
+        assert not name.startswith("nvs"), name
         if name != "default":
-            assert config["heuristic_functions"] == "tailored"
+            assert config["heuristic_functions"] == (
+                "all" if name.endswith("-all") else "tailored")
             assert config["random_generations"] == 0
+            assert config["time_limit"] is None
             assert config["first_selection"] == (
-                "fitness" if name.endswith("--fit") else "random")
+                "fitness" if "--fit" in name else "random")
     assert configs.n_members() == 30 and configs.n_members(True) == 3
+
+
+def test_every_configuration_is_one_of_classification():
+    ecj = load_ecj2022_configs()
+    regression = [name for name in configs.CONFIGS if name != "default"]
+    for name in regression:
+        assert name in ecj.CONFIGS, name
+        # the keys that ecj2022 sets (fit-fit and rnd-rnd set neither
+        # first_selection nor heuristic_functions there)
+        for key, value in ecj.CONFIGS[name].items():
+            assert configs.CONFIGS[name][key] == value, (name, key)
+    assert [name for name in ecj.CONFIGS if name not in configs.CONFIGS] == [
+        "nvs-rnd"]
+
+
+def test_the_params_of_the_first_eight_did_not_change():
+    regression = configs.regression_file()
+    for name, (selection, negative, first) in FIRST_EIGHT.items():
+        expected = dict(regression, random_generations=0, time_limit=None,
+                        selection=selection, negative_selection=negative,
+                        first_selection=first, heuristic_functions="tailored")
+        assert configs.params_for(name) == expected, name
 
 
 def test_params_for_merges_the_file_the_configuration_and_quick():
