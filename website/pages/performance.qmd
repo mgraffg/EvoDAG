@@ -2,7 +2,7 @@
 title: "Performance"
 ---
 
-This page shows how well EvoDAG classifies 30 problems and how it compares with the classifiers of [scikit-learn](http://scikit-learn.org) and with the selection schemes described in [Selection](selection.qmd). The numbers were measured once and are copied here; they are not computed when the site is built.
+This page shows how well EvoDAG does on 30 classification problems and on 35 regression problems, how it compares with the classifiers and the regressors of [scikit-learn](http://scikit-learn.org), and how the selection schemes described in [Selection](selection.qmd) compare with each other. The classification part comes first; then [regression](#regression) and [the two tasks side by side](#classification-and-regression). The numbers were measured once and are copied here; they are not computed when the site is built.
 
 ## The setup
 
@@ -236,3 +236,265 @@ Fifteen systems: some of the combinations of the previous table, Angle-Driven Se
 |`ads-rnd-all`|9.8|
 
 In this table `rnd-rnd` (4.8) is the best-ranked, `agr-rnd` is second with 5.5 and `agr-fit` third with 5.8; the classical `fit-fit` is sixth with 6.5 (tied with `agr-rnd--fit`), Novelty Search (`nvs-rnd`) is tenth with 6.8 and the variants of Angle-Driven Selection are between 7.7 and 9.8. Again, only the Friedman test was computed.
+
+## Regression
+
+### The setup in regression
+
+* **Problems.** The 35 problems of the [OpenML-CTR23](https://openreview.net/forum?id=HebAOoMm94) suite, a curated collection of tabular regression problems, listed below. Each problem is evaluated with the cross-validation of its OpenML task: the 10 folds of its first repetition. The score of a system on a problem is the mean over the 10 folds. Missing values (only in `fps_benchmark` and `Moneyball`) are replaced, in each fold, by the median of the training part.
+* **Measure.** The root mean squared error (RMSE) on the test fold; lower is better. As in classification, systems are compared by their average rank over the problems, and the Friedman test says whether the systems of a table can be told apart at all. The coefficient of determination R² (higher is better) and the training time are reported too.
+* **EvoDAG.** A system is `EnsembleRegressor(EvoDAGRegressor())` with 30 members: each member is trained on the training folds with the default parameters of regression, in which only the selection parameters change from one EvoDAG system to another, and there is no time limit. The prediction is the median of the 30 models. Nothing is tuned. The eight configurations are named as in [the selection schemes](#the-selection-schemes); all of them use `fitness_function="RSE"` and `random_generations=0`. The default of regression is `prs-fit`: `selection="pearson"`, `negative_selection=True`.
+* **scikit-learn.** The 17 regressors `AdaBoost`, `BayesianRidge`, `DecisionTree`, `ElasticNet`, `ExtraTrees`, `GradientBoosting`, `HistGradientBoosting`, `KNeighbors`, `Lasso`, `LinearRegression`, `LinearSVR`, `MLP`, `PassiveAggressive`, `RandomForest`, `Ridge`, `SGD` and `SVR`, each with the default parameters of its class, after standardising the inputs (`StandardScaler`).
+
+|Problem|Examples|Variables|Categorical variables|Missing values|
+|:---|---:|---:|---:|---:|
+|abalone|4177|8|1|0|
+|airfoil_self_noise|1503|5|0|0|
+|auction_verification|2043|7|2|0|
+|concrete_compressive_strength|1030|8|0|0|
+|physiochemical_protein|45730|9|0|0|
+|superconductivity|21263|81|0|0|
+|geographical_origin_of_music|1059|116|0|0|
+|solar_flare|1066|10|8|0|
+|naval_propulsion_plant|11934|14|0|0|
+|white_wine|4898|11|0|0|
+|red_wine|1599|11|0|0|
+|grid_stability|10000|12|0|0|
+|video_transcoding|68784|18|2|0|
+|wave_energy|72000|32|0|0|
+|sarcos|48933|21|0|0|
+|california_housing|20640|8|0|0|
+|cpu_activity|8192|21|0|0|
+|diamonds|53940|9|3|0|
+|kin8nm|8192|8|0|0|
+|pumadyn32nh|8192|32|0|0|
+|miami_housing|13932|15|0|0|
+|cps88wages|28155|6|4|0|
+|socmob|1156|5|4|0|
+|kings_county|21613|21|4|0|
+|brazilian_houses|10692|9|4|0|
+|fps_benchmark|24624|43|13|69696|
+|health_insurance|22272|11|7|0|
+|fifa|19178|28|1|0|
+|Moneyball|1232|14|6|1624|
+|energy_efficiency|768|8|0|0|
+|forest_fires|517|12|2|0|
+|student_performance_por|649|30|17|0|
+|QSAR_fish_toxicity|908|6|0|0|
+|cars|804|17|0|0|
+|space_ga|3107|6|0|0|
+
+### EvoDAG against the regressors of scikit-learn
+
+The table has the 25 systems: the 8 EvoDAG configurations, among them the default, `prs-fit`, and the 17 regressors of scikit-learn, ranked by the test RMSE. Friedman test over the 35 problems: p = 2.02e-85.
+
+|System|Family|Average rank|
+|:---|:---|---:|
+|`HistGradientBoosting`|scikit-learn|5.7|
+|`ExtraTrees`|scikit-learn|6.7|
+|`RandomForest`|scikit-learn|7.0|
+|`prs-fit`|EvoDAG|7.1|
+|`ads-fit--fit`|EvoDAG|7.3|
+|`sim-fit`|EvoDAG|7.7|
+|`prs-rnd`|EvoDAG|7.8|
+|`sim-rnd`|EvoDAG|7.9|
+|`GradientBoosting`|scikit-learn|8.3|
+|`ads-rnd`|EvoDAG|9.1|
+|`fit-fit`|EvoDAG|9.3|
+|`rnd-rnd`|EvoDAG|9.4|
+|`KNeighbors`|scikit-learn|13.2|
+|`MLP`|scikit-learn|15.5|
+|`DecisionTree`|scikit-learn|15.5|
+|`BayesianRidge`|scikit-learn|15.7|
+|`Ridge`|scikit-learn|16.3|
+|`SVR`|scikit-learn|16.7|
+|`LinearRegression`|scikit-learn|17.0|
+|`AdaBoost`|scikit-learn|18.4|
+|`SGD`|scikit-learn|18.7|
+|`Lasso`|scikit-learn|19.7|
+|`LinearSVR`|scikit-learn|21.0|
+|`ElasticNet`|scikit-learn|21.5|
+|`PassiveAggressive`|scikit-learn|22.3|
+
+The default EvoDAG, `prs-fit`, is **fourth** of the 25, behind `HistGradientBoosting`, `ExtraTrees` and `RandomForest`; five EvoDAG configurations are ahead of `GradientBoosting`, and all eight are ahead of the other 13 regressors.
+
+Here is the test RMSE of every system on each problem, with the rank of the system on the problem in parentheses (1 is the best); the columns are in the order of the table above.
+
+::: {style="overflow-x: auto; font-size: 0.7em;"}
+
+|dataset|HistGradientBoosting|ExtraTrees|RandomForest|**prs-fit (default)**|ads-fit--fit|sim-fit|prs-rnd|sim-rnd|GradientBoosting|ads-rnd|fit-fit|rnd-rnd|KNeighbors|MLP|DecisionTree|BayesianRidge|Ridge|SVR|LinearRegression|AdaBoost|SGD|Lasso|LinearSVR|ElasticNet|PassiveAggressive|
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|abalone|2.183 (13)|2.189 (14)|2.182 (12)|2.105 (7)|2.101 (4)|2.101 (2)|2.105 (6)|2.101 (3)|2.165 (10)|2.106 (8)|2.104 (5)|2.109 (9)|2.283 (20)|2.101 (1)|3.06 (24)|2.233 (17)|2.233 (15)|2.166 (11)|2.233 (16)|2.866 (23)|2.246 (18)|2.699 (22)|2.28 (19)|2.633 (21)|3.23 (25)|
+|airfoil_self_noise|1.789 (3)|1.39 (1)|1.664 (2)|3.408 (10)|3.165 (7)|3.348 (9)|3.428 (12)|3.342 (8)|2.636 (5)|3.426 (11)|3.592 (13)|3.882 (16)|2.99 (6)|17.6 (25)|2.405 (4)|4.823 (19)|4.823 (17)|3.73 (14)|4.823 (18)|3.869 (15)|4.825 (20)|5.558 (22)|4.923 (21)|5.63 (23)|6.048 (24)|
+|auction_verification|978.4 (2)|1257 (4)|762.1 (1)|2852 (8)|2728 (6)|2920 (10)|2888 (9)|2965 (11)|2314 (5)|2835 (7)|3383 (14)|3025 (13)|4078 (15)|1.158e+04 (23)|993.1 (3)|8173 (19)|8173 (16)|1.192e+04 (24)|8173 (17)|2971 (12)|8178 (20)|8173 (18)|1.205e+04 (25)|8482 (21)|8947 (22)|
+|concrete_compressive_strength|4.376 (1)|4.55 (2)|4.755 (3)|5.722 (6)|5.969 (10)|5.772 (8)|5.691 (5)|5.764 (7)|5.168 (4)|6.031 (11)|6.209 (13)|5.954 (9)|8.797 (15)|11.18 (23)|6.126 (12)|10.44 (19)|10.44 (18)|9.675 (16)|10.44 (17)|7.595 (14)|10.45 (20)|11.04 (22)|10.79 (21)|11.84 (24)|12.84 (25)|
+|physiochemical_protein|4.087 (4)|3.351 (1)|3.469 (2)|4.68 (9)|4.628 (7)|4.681 (10)|4.691 (12)|4.696 (13)|4.69 (11)|4.802 (14)|4.516 (6)|4.656 (8)|3.799 (3)|4.393 (5)|4.972 (16)|5.185 (19)|5.185 (17)|4.869 (15)|5.185 (18)|5.649 (22)|5.191 (20)|5.746 (24)|5.306 (21)|5.698 (23)|7.477 (25)|
+|superconductivity|10.27 (3)|9.149 (1)|9.267 (2)|13.45 (10)|13.29 (9)|13.51 (11)|13.51 (12)|13.56 (13)|12.66 (7)|13.73 (14)|11.52 (5)|13.76 (15)|10.57 (4)|12.95 (8)|11.78 (6)|17.63 (19)|17.63 (18)|16.21 (16)|17.62 (17)|19.2 (22)|17.83 (20)|20.26 (23)|18.09 (21)|20.98 (24)|26.88 (25)|
+|geographical_origin_of_music|15.78 (3)|15.21 (1)|15.6 (2)|16.64 (10)|16.66 (11)|16.66 (13)|16.64 (9)|16.62 (8)|15.81 (4)|16.59 (7)|16.77 (17)|16.74 (16)|16.34 (6)|16.15 (5)|21.56 (24)|16.66 (12)|16.87 (18)|17.85 (22)|16.88 (19)|17.97 (23)|17.05 (20)|16.69 (15)|17.18 (21)|16.67 (14)|24.98 (25)|
+|solar_flare|0.8145 (14)|0.9315 (23)|0.8848 (21)|0.7722 (3)|0.7722 (2)|0.7723 (5)|0.7725 (6)|0.7723 (4)|0.8074 (13)|0.772 (1)|0.7731 (8)|0.7729 (7)|0.8613 (20)|0.8222 (15)|0.9572 (24)|0.7733 (9)|0.7741 (10)|0.8292 (18)|0.7741 (11)|0.8974 (22)|0.7748 (12)|0.8233 (16)|0.8586 (19)|0.8233 (16)|1.141 (25)|
+|naval_propulsion_plant|0.001364 (11)|0.0006108 (9)|0.0008711 (10)|1.971e-05 (3)|1.883e-05 (1)|1.981e-05 (4)|2.039e-05 (5)|2.064e-05 (6)|0.003855 (14)|2.149e-05 (7)|4.106e-05 (8)|1.96e-05 (2)|0.001555 (13)|0.011 (19)|0.001533 (12)|0.005837 (16)|0.006643 (17)|0.01472 (22)|0.005837 (15)|0.01301 (21)|0.01249 (20)|0.01472 (23)|0.00711 (18)|0.01472 (23)|0.04978 (25)|
+|white_wine|0.6429 (3)|0.5789 (1)|0.5985 (2)|0.7081 (13)|0.7046 (7)|0.7064 (9)|0.7079 (12)|0.7066 (10)|0.6877 (5)|0.7053 (8)|0.732 (15)|0.7092 (14)|0.7072 (11)|0.6906 (6)|0.8239 (22)|0.7531 (17)|0.7533 (18)|0.6852 (4)|0.7534 (19)|0.7408 (16)|0.7548 (20)|0.8854 (23)|0.7566 (21)|0.8854 (23)|1.143 (25)|
+|red_wine|0.5863 (3)|0.5459 (1)|0.5641 (2)|0.6414 (11)|0.6395 (9)|0.6418 (13)|0.6414 (10)|0.6417 (12)|0.6101 (4)|0.6385 (8)|0.6368 (7)|0.6427 (14)|0.667 (21)|0.6583 (20)|0.768 (22)|0.6503 (15)|0.6506 (17)|0.6179 (5)|0.6506 (18)|0.6366 (6)|0.6504 (16)|0.807 (23)|0.6568 (19)|0.807 (23)|1.061 (25)|
+|grid_stability|0.008479 (1)|0.01054 (3)|0.01169 (11)|0.01078 (6)|0.01117 (8)|0.01082 (7)|0.01065 (4)|0.01074 (5)|0.01129 (9)|0.01138 (10)|0.01615 (12)|0.01033 (2)|0.01723 (13)|0.03329 (21)|0.01972 (15)|0.02196 (18)|0.02196 (16)|0.03694 (24)|0.02196 (17)|0.01821 (14)|0.02198 (19)|0.03691 (22)|0.02341 (20)|0.03691 (22)|0.03783 (25)|
+|video_transcoding|1.787 (4)|1.666 (2)|1.368 (1)|4.134 (7)|4.135 (8)|4.307 (10)|4.39 (11)|4.607 (12)|6.289 (14)|5.55 (13)|3.852 (6)|4.261 (9)|8.137 (15)|3.577 (5)|1.775 (3)|13.08 (18)|13.08 (17)|13.67 (22)|13.08 (16)|14.69 (24)|13.11 (19)|13.29 (20)|14.46 (23)|13.41 (21)|15.46 (25)|
+|wave_energy|5.532e+04 (1)|6.01e+04 (2)|6.079e+04 (3)|8.566e+04 (8)|8.291e+04 (6)|8.639e+04 (11)|8.583e+04 (9)|8.625e+04 (10)|7.245e+04 (5)|8.372e+04 (7)|9.561e+04 (15)|8.942e+04 (12)|6.769e+04 (4)|2.514e+06 (24)|9.235e+04 (13)|1.036e+05 (16)|1.036e+05 (17)|1.119e+05 (23)|1.036e+05 (19)|9.405e+04 (14)|1.039e+05 (20)|1.036e+05 (18)|3.697e+06 (25)|1.044e+05 (22)|1.039e+05 (21)|
+|sarcos|3.588 (5)|2.495 (1)|2.952 (3)|4.119 (10)|4.076 (6)|4.114 (8)|4.12 (11)|4.116 (9)|5.146 (16)|4.165 (12)|4.214 (13)|4.078 (7)|3.084 (4)|2.811 (2)|4.586 (15)|5.557 (18)|5.557 (17)|4.238 (14)|5.557 (19)|8.414 (24)|5.568 (20)|6.665 (22)|5.6 (21)|10.45 (25)|7.186 (23)|
+|california_housing|4.747e+04 (1)|5.198e+04 (3)|4.872e+04 (2)|6.005e+04 (8)|6.136e+04 (11)|6.005e+04 (7)|6.008e+04 (9)|6.004e+04 (6)|5.474e+04 (4)|6.135e+04 (10)|5.975e+04 (5)|6.169e+04 (13)|6.158e+04 (12)|1.729e+05 (24)|6.86e+04 (14)|6.963e+04 (15)|6.963e+04 (16)|1.181e+05 (23)|6.963e+04 (18)|9.249e+04 (22)|6.993e+04 (19)|6.963e+04 (17)|2.208e+05 (25)|8.215e+04 (21)|7.074e+04 (20)|
+|cpu_activity|2.272 (1)|2.289 (2)|2.447 (12)|2.395 (4)|2.384 (3)|2.4 (6)|2.396 (5)|2.4 (7)|2.415 (11)|2.412 (9)|2.405 (8)|2.412 (10)|4.57 (16)|2.782 (13)|3.568 (14)|9.631 (18)|9.631 (19)|8.946 (17)|9.631 (20)|4.532 (15)|9.709 (21)|10.06 (22)|12.77 (24)|10.66 (23)|14.42 (25)|
+|diamonds|547.8 (3)|534.4 (1)|543.8 (2)|919.2 (10)|1021 (14)|903.2 (8)|925 (11)|908.5 (9)|673.9 (4)|940.6 (12)|1007 (13)|892.4 (7)|799.8 (6)|1103 (15)|741.5 (5)|1354 (19)|1354 (18)|2713 (25)|1354 (20)|1314 (16)|1356 (21)|1353 (17)|1613 (23)|1700 (24)|1459 (22)|
+|kin8nm|0.1239 (4)|0.1332 (5)|0.1394 (6)|0.1613 (9)|0.1593 (7)|0.1609 (8)|0.1628 (11)|0.1626 (10)|0.1753 (14)|0.1643 (13)|0.1835 (15)|0.1628 (12)|0.1184 (3)|0.09534 (2)|0.2128 (22)|0.2019 (16)|0.2019 (17)|0.07977 (1)|0.2019 (18)|0.2101 (21)|0.2021 (19)|0.2636 (24)|0.2047 (20)|0.2636 (24)|0.2596 (23)|
+|pumadyn32nh|0.02155 (2)|0.02138 (1)|0.02159 (3)|0.02301 (7)|0.02966 (12)|0.02299 (6)|0.02304 (8)|0.02296 (5)|0.02202 (4)|0.02622 (11)|0.03281 (14)|0.02485 (10)|0.03554 (21)|0.06193 (25)|0.03083 (13)|0.03299 (15)|0.03299 (16)|0.03526 (20)|0.03299 (17)|0.02338 (9)|0.03313 (18)|0.03595 (22)|0.03732 (24)|0.03595 (22)|0.03475 (19)|
+|miami_housing|8.978e+04 (2)|8.888e+04 (1)|9.379e+04 (3)|1.196e+05 (9)|1.271e+05 (12)|1.197e+05 (10)|1.196e+05 (7)|1.196e+05 (8)|1.001e+05 (4)|1.279e+05 (13)|1.17e+05 (6)|1.269e+05 (11)|1.118e+05 (5)|4.415e+05 (24)|1.331e+05 (14)|1.751e+05 (18)|1.751e+05 (15)|3.289e+05 (23)|1.751e+05 (17)|2.471e+05 (22)|1.751e+05 (19)|1.751e+05 (16)|5.005e+05 (25)|1.888e+05 (20)|2.036e+05 (21)|
+|cps88wages|381.1 (10)|415.8 (23)|407.3 (21)|380.3 (3)|380.2 (1)|380.3 (4)|380.3 (2)|380.3 (5)|380.6 (9)|380.4 (7)|380.4 (6)|380.4 (8)|412.9 (22)|381.4 (11)|428.3 (24)|392.9 (12)|392.9 (13)|394.1 (17)|392.9 (14)|483.4 (25)|393.2 (16)|392.9 (15)|399 (19)|401.4 (20)|398.5 (18)|
+|socmob|17.7 (1)|19.35 (4)|19.01 (2)|24 (15)|23.6 (9)|23.66 (10)|24.08 (16)|23.8 (11)|19.09 (3)|23.97 (14)|22.7 (7)|23.89 (13)|21.04 (5)|23.47 (8)|22.46 (6)|24.81 (21)|24.79 (20)|34.1 (25)|24.79 (19)|24.35 (18)|25.08 (23)|24.88 (22)|24.31 (17)|26.68 (24)|23.8 (12)|
+|kings_county|1.219e+05 (1)|1.254e+05 (2)|1.271e+05 (3)|1.645e+05 (9)|1.703e+05 (11)|1.639e+05 (6)|1.645e+05 (8)|1.641e+05 (7)|1.33e+05 (4)|1.722e+05 (12)|1.59e+05 (5)|1.689e+05 (10)|1.746e+05 (13)|4.782e+05 (24)|1.823e+05 (14)|1.999e+05 (15)|1.999e+05 (16)|3.759e+05 (23)|1.999e+05 (18)|3.267e+05 (22)|2.009e+05 (19)|1.999e+05 (17)|6.365e+05 (25)|2.099e+05 (20)|2.13e+05 (21)|
+|brazilian_houses|1.068e+04 (21)|3253 (9)|5167 (16)|3037 (1)|3051 (7)|3049 (4)|3038 (2)|3049 (3)|3319 (10)|3051 (6)|3097 (8)|3050 (5)|8417 (20)|1.068e+04 (22)|5353 (18)|3382 (12)|3382 (13)|1.156e+04 (24)|3382 (14)|4349 (15)|1.255e+08 (25)|3382 (11)|1.096e+04 (23)|5434 (19)|5263 (17)|
+|fps_benchmark|3.209 (2)|7.618 (4)|2.606 (1)|36.83 (8)|38.34 (12)|37 (10)|36.36 (7)|36.93 (9)|12.25 (5)|38.06 (11)|44.21 (15)|42.13 (13)|51.07 (24)|43.41 (14)|3.619 (3)|45.02 (18)|45.01 (17)|45.27 (21)|45.01 (16)|35.44 (6)|45.12 (20)|45.4 (22)|45.12 (19)|45.89 (23)|53.06 (25)|
+|health_insurance|14.44 (1)|16.29 (23)|15.45 (19)|14.47 (8)|14.47 (6)|14.47 (3)|14.47 (7)|14.47 (4)|14.47 (5)|14.49 (9)|14.52 (11)|14.46 (2)|15.71 (22)|14.52 (10)|20.15 (25)|15.05 (13)|15.05 (14)|15.01 (12)|15.05 (15)|15.46 (20)|15.07 (16)|15.26 (17)|15.42 (18)|15.7 (21)|17.46 (24)|
+|fifa|9158 (5)|9312 (11)|9178 (7)|9134 (3)|9215 (10)|9207 (9)|9136 (4)|9206 (8)|9057 (1)|9177 (6)|9095 (2)|9388 (12)|1.11e+04 (13)|1.252e+04 (14)|1.311e+04 (15)|1.514e+04 (16)|1.514e+04 (18)|2.001e+04 (25)|1.514e+04 (19)|1.748e+04 (23)|1.523e+04 (20)|1.514e+04 (17)|1.842e+04 (24)|1.536e+04 (21)|1.727e+04 (22)|
+|Moneyball|23 (15)|24.27 (16)|24.52 (17)|21.06 (7)|21.05 (3)|21.05 (5)|21.06 (8)|21.05 (5)|22.36 (14)|21.02 (2)|21.02 (1)|21.05 (4)|32.52 (22)|276.6 (25)|34.34 (23)|21.09 (9)|21.09 (10)|57.07 (24)|21.09 (11)|26.39 (19)|21.11 (12)|21.34 (13)|28.56 (21)|27.68 (20)|25.29 (18)|
+|energy_efficiency|0.4824 (9)|0.4392 (1)|0.4511 (2)|0.4671 (5)|0.5164 (10)|0.4687 (6)|0.466 (4)|0.4699 (7)|0.4651 (3)|0.5644 (13)|0.5251 (11)|0.4754 (8)|2.206 (15)|3.824 (23)|0.5329 (12)|2.944 (18)|2.945 (19)|2.701 (16)|2.943 (17)|1.905 (14)|2.972 (20)|3.434 (22)|3.003 (21)|4.129 (25)|4.108 (24)|
+|forest_fires|53.1 (19)|57.48 (22)|57.69 (23)|46.27 (2)|46.32 (4)|46.28 (3)|46.33 (7)|46.34 (8)|54.69 (21)|46.2 (1)|46.32 (5)|46.32 (6)|54 (20)|47.41 (14)|71.58 (25)|46.66 (9)|47.81 (17)|47.3 (11)|47.82 (18)|62.51 (24)|47.7 (16)|47.35 (13)|47.42 (15)|46.97 (10)|47.31 (12)|
+|student_performance_por|2.761 (16)|2.757 (15)|2.724 (3)|2.729 (4)|2.73 (5)|2.736 (10)|2.73 (7)|2.738 (11)|2.771 (18)|2.72 (2)|2.732 (8)|2.736 (9)|2.929 (21)|2.932 (22)|3.82 (24)|2.73 (6)|2.755 (12)|2.701 (1)|2.755 (14)|2.8 (19)|2.762 (17)|3.1 (23)|2.755 (13)|2.914 (20)|3.974 (25)|
+|QSAR_fish_toxicity|0.8974 (4)|0.8879 (2)|0.8911 (3)|0.9288 (10)|0.9244 (8)|0.9339 (13)|0.929 (11)|0.9336 (12)|0.9069 (6)|0.9351 (14)|0.9222 (7)|0.9273 (9)|0.8998 (5)|0.9382 (15)|1.11 (22)|0.9536 (17)|0.9537 (18)|0.8814 (1)|0.9537 (19)|0.9912 (21)|0.952 (16)|1.452 (24)|0.962 (20)|1.271 (23)|1.607 (25)|
+|cars|2481 (12)|2417 (11)|2339 (10)|2079 (1)|2102 (5)|2090 (4)|2082 (2)|2084 (3)|2188 (9)|2120 (7)|2159 (8)|2105 (6)|2712 (13)|2.309e+04 (25)|2830 (14)|2945 (16)|2945 (17)|1.025e+04 (23)|2945 (19)|3054 (20)|2943 (15)|2945 (18)|2.28e+04 (24)|3786 (22)|3099 (21)|
+|space_ga|0.1064 (1)|0.1149 (11)|0.1149 (12)|0.1121 (4)|0.1122 (5)|0.1131 (8)|0.1119 (3)|0.1124 (6)|0.1164 (14)|0.1145 (10)|0.1163 (13)|0.1125 (7)|0.1221 (15)|0.1136 (9)|0.1544 (21)|0.1286 (17)|0.1286 (18)|0.1101 (2)|0.1286 (16)|0.1565 (22)|0.1472 (20)|0.1974 (24)|0.1287 (19)|0.1974 (24)|0.1877 (23)|
+
+:::
+
+With R² instead of RMSE the order is almost the same. Friedman test over the 35 problems: p = 6.28e-84.
+
+|System|Family|Average rank|
+|:---|:---|---:|
+|`HistGradientBoosting`|scikit-learn|5.8|
+|`ExtraTrees`|scikit-learn|6.7|
+|`RandomForest`|scikit-learn|7.2|
+|`prs-fit`|EvoDAG|7.3|
+|`ads-fit--fit`|EvoDAG|7.3|
+|`sim-fit`|EvoDAG|7.7|
+|`prs-rnd`|EvoDAG|7.7|
+|`sim-rnd`|EvoDAG|7.8|
+|`GradientBoosting`|scikit-learn|8.2|
+|`ads-rnd`|EvoDAG|9.2|
+|`fit-fit`|EvoDAG|9.3|
+|`rnd-rnd`|EvoDAG|9.4|
+|`KNeighbors`|scikit-learn|13.2|
+|`MLP`|scikit-learn|15.4|
+|`DecisionTree`|scikit-learn|15.6|
+|`BayesianRidge`|scikit-learn|15.7|
+|`Ridge`|scikit-learn|16.4|
+|`SVR`|scikit-learn|16.5|
+|`LinearRegression`|scikit-learn|17.2|
+|`AdaBoost`|scikit-learn|18.2|
+|`SGD`|scikit-learn|18.7|
+|`Lasso`|scikit-learn|19.7|
+|`LinearSVR`|scikit-learn|20.7|
+|`ElasticNet`|scikit-learn|21.1|
+|`PassiveAggressive`|scikit-learn|22.7|
+
+### Training time in regression
+
+As in classification, EvoDAG is slower than every regressor of scikit-learn: the average rank of the training time, in seconds per training example (for EvoDAG, the sum over the 30 models), 1 being the fastest. Friedman test over the 35 problems: p = 1.57e-151.
+
+|System|Family|Average rank|
+|:---|:---|---:|
+|`PassiveAggressive`|scikit-learn|2.4|
+|`SGD`|scikit-learn|3.0|
+|`Ridge`|scikit-learn|4.6|
+|`LinearRegression`|scikit-learn|4.6|
+|`ElasticNet`|scikit-learn|5.3|
+|`Lasso`|scikit-learn|5.5|
+|`BayesianRidge`|scikit-learn|5.9|
+|`KNeighbors`|scikit-learn|6.8|
+|`LinearSVR`|scikit-learn|8.1|
+|`DecisionTree`|scikit-learn|10.2|
+|`AdaBoost`|scikit-learn|11.9|
+|`HistGradientBoosting`|scikit-learn|12.3|
+|`SVR`|scikit-learn|13.0|
+|`GradientBoosting`|scikit-learn|13.7|
+|`ExtraTrees`|scikit-learn|14.3|
+|`RandomForest`|scikit-learn|15.7|
+|`MLP`|scikit-learn|15.8|
+|`rnd-rnd`|EvoDAG|18.2|
+|`fit-fit`|EvoDAG|19.8|
+|`sim-rnd`|EvoDAG|20.2|
+|`sim-fit`|EvoDAG|20.5|
+|`prs-rnd`|EvoDAG|21.7|
+|`prs-fit`|EvoDAG|22.6|
+|`ads-rnd`|EvoDAG|24.0|
+|`ads-fit--fit`|EvoDAG|25.0|
+
+On every problem the eight EvoDAG configurations are the eight slowest. `rnd-rnd` is the fastest of them and the two configurations of Angle-Driven Selection (`ads-rnd` and `ads-fit--fit`) the slowest.
+
+### The selection schemes in regression
+
+The eight EvoDAG configurations ranked among themselves by the test RMSE. Friedman test over the 35 problems: p = 0.000446.
+
+|Configuration|Average rank|
+|:---|---:|
+|`prs-fit`|3.5|
+|`ads-fit--fit`|3.7|
+|`sim-fit`|4.1|
+|`prs-rnd`|4.1|
+|`sim-rnd`|4.3|
+|`fit-fit`|5.3|
+|`ads-rnd`|5.4|
+|`rnd-rnd`|5.5|
+
+The Friedman test says that some configurations differ, not which. The pairs were compared with the Wilcoxon signed-rank test on the RMSE of the 35 problems, with Holm's correction for the 28 pairs. The table compares the default, `prs-fit`, with the other seven: the median over the problems of the ratio between the RMSE of `prs-fit` and that of the other configuration, the number of problems where `prs-fit` has a lower and a higher RMSE, and the corrected p-value.
+
+|Pair|Median RMSE ratio|Problems where the first is better|Problems where it is worse|Holm p|Significant|
+|:---|---:|---:|---:|---:|:---|
+|`prs-fit` vs `ads-fit--fit`|1.0000|17|18|1|no|
+|`prs-fit` vs `sim-fit`|0.9991|23|12|1|no|
+|`prs-fit` vs `prs-rnd`|0.9997|22|13|1|no|
+|`prs-fit` vs `sim-rnd`|0.9985|21|14|1|no|
+|`prs-fit` vs `fit-fit`|0.9959|23|12|1|no|
+|`prs-fit` vs `ads-rnd`|0.9931|25|10|0.2169|no|
+|`prs-fit` vs `rnd-rnd`|0.9955|26|9|0.02689|yes|
+
+`prs-fit` has the best average rank, but it is significantly better only than `rnd-rnd`, the last configuration; its differences with the others are a fraction of a percent of the RMSE (median ratios between 0.993 and 1.000) and not significant. Of the 28 pairs only two are significant, `prs-fit` and `sim-fit` against `rnd-rnd`. The Nemenyi critical difference of the average ranks (CD = 1.77) groups `prs-fit`, `ads-fit--fit`, `sim-fit`, `prs-rnd` and `sim-rnd`. `prs-fit` was chosen as the default because it has the best average rank and costs much less than `ads-fit--fit`, the second, which is the slowest configuration.
+
+## Classification and regression
+
+The two tasks differ in their problems, their measure (macro-F1 or RMSE) and their protocol, so only positions can be compared, not scores. The comparison uses the 20 systems that exist in both tasks: the 8 EvoDAG configurations of the regression experiments and the 12 algorithms of scikit-learn that have a classifier and a regressor (named `Regressor / Classifier` when the names differ). On every problem the 20 systems are ranked among themselves; the table has their average rank and place in classification (30 problems), in regression (35 problems) and over the 65 problems of both tasks, every problem weighing the same. Friedman test: p = 1.07e-31 in classification, p = 2.23e-58 in regression and p = 1.44e-92 over both tasks.
+
+|System|Family|Classification rank|Classification place|Regression rank|Regression place|Both tasks rank|Both tasks place|
+|:---|:---|---:|---:|---:|---:|---:|---:|
+|`ExtraTrees`|scikit-learn|5.7|1|5.5|1|5.6|1|
+|`RandomForest`|scikit-learn|6.3|3|5.9|2|6.1|2|
+|`GradientBoosting`|scikit-learn|6.3|2|7.2|8|6.8|3|
+|`prs-fit`|EvoDAG|7.3|5|6.4|3|6.8|4|
+|`sim-rnd`|EvoDAG|7.6|7|7.1|7|7.3|5|
+|`sim-fit`|EvoDAG|7.8|9|6.9|5|7.3|5|
+|`prs-rnd`|EvoDAG|7.8|8|7.1|6|7.4|7|
+|`rnd-rnd`|EvoDAG|6.4|4|8.5|11|7.6|8|
+|`ads-fit--fit`|EvoDAG|9.4|12|6.6|4|7.9|9|
+|`fit-fit`|EvoDAG|7.4|6|8.5|10|8.0|10|
+|`ads-rnd`|EvoDAG|8.4|10|8.4|9|8.4|11|
+|`MLP`|scikit-learn|9.3|11|12.9|13|11.2|12|
+|`KNeighbors`|scikit-learn|11.9|14|11.3|12|11.6|13|
+|`DecisionTree`|scikit-learn|10.0|13|13.3|14|11.8|14|
+|`LinearRegression` / `LogisticRegression`|scikit-learn|12.1|16|14.4|16|13.4|15|
+|`SVR` / `SVC`|scikit-learn|14.2|18|13.8|15|14.0|16|
+|`AdaBoost`|scikit-learn|13.9|17|15.5|17|14.8|17|
+|`LinearSVR` / `LinearSVC`|scikit-learn|12.0|15|17.2|19|14.8|18|
+|`SGD`|scikit-learn|16.6|19|15.6|18|16.0|19|
+|`PassiveAggressive`|scikit-learn|17.4|20|18.0|20|17.7|20|
+
+The three tree ensembles take the first three places over both tasks, and the eight EvoDAG configurations take places 4 to 11, ahead of the other nine algorithms of scikit-learn. The best EvoDAG configuration is `rnd-rnd` in classification (fourth of 20) and `prs-fit` in regression (third of 20) and over both tasks (fourth of 20). Places that differ by a fraction of a rank should not be read as real differences: no pairwise test was run on this table.
+
+The eight configurations ranked among themselves in each task. Friedman test: p = 0.0173 in classification and p = 0.000446 in regression.
+
+|Configuration|Classification rank|Regression rank|
+|:---|---:|---:|
+|`fit-fit`|3.7|5.3|
+|`rnd-rnd`|2.9|5.5|
+|`sim-rnd`|3.8|4.3|
+|`sim-fit`|4.0|4.1|
+|`prs-rnd`|4.2|4.1|
+|`prs-fit`|3.6|3.5|
+|`ads-rnd`|4.4|5.4|
+|`ads-fit--fit`|5.3|3.7|
+
+The configurations do not keep their order from one task to the other: Spearman's rho between the two orders is -0.238 (p = 0.57) and Kendall's tau -0.214 (p = 0.548), so the order in one task does not predict the order in the other. `prs-fit` is second in classification and first in regression. The reasons for the change of order were not measured.

@@ -460,6 +460,62 @@ def test_performance_page_has_the_results_of_the_selection_experiments():
     assert "0.10." not in page and "PSMS" not in page
 
 
+REGRESSION_DATASETS = """abalone airfoil_self_noise auction_verification
+concrete_compressive_strength physiochemical_protein superconductivity
+geographical_origin_of_music solar_flare naval_propulsion_plant white_wine
+red_wine grid_stability video_transcoding wave_energy sarcos
+california_housing cpu_activity diamonds kin8nm pumadyn32nh miami_housing
+cps88wages socmob kings_county brazilian_houses fps_benchmark
+health_insurance fifa Moneyball energy_efficiency forest_fires
+student_performance_por QSAR_fish_toxicity cars space_ga""".split()
+REGRESSORS = """LinearRegression Ridge Lasso ElasticNet BayesianRidge KNeighbors
+SVR LinearSVR DecisionTree RandomForest ExtraTrees AdaBoost GradientBoosting
+HistGradientBoosting MLP SGD PassiveAggressive""".split()
+REGRESSION_CONFIGS = """prs-fit ads-fit--fit sim-fit prs-rnd sim-rnd fit-fit
+ads-rnd rnd-rnd""".split()
+
+
+def test_performance_page_has_the_results_of_the_regression_experiments():
+    page = (PAGES / "performance.qmd").read_text(encoding="utf8")
+    assert len(REGRESSION_DATASETS) == 35 and len(REGRESSORS) == 17
+    assert len(REGRESSION_CONFIGS) == 8
+    assert "## Regression" in page
+    assert "## Classification and regression" in page
+    for name in REGRESSION_DATASETS:
+        # the table of the problems and the RMSE table
+        rows = re.findall(r"^\|%s\|" % re.escape(name), page,
+                          flags=re.MULTILINE)
+        assert len(rows) == 2, name
+    # the tables of RMSE, R² and time have the 25 systems
+    for name in REGRESSORS:
+        rows = re.findall(r"^\|`%s`\|scikit-learn\|\d+\.\d\|$" % name,
+                          page, flags=re.MULTILINE)
+        assert len(rows) >= 3, name
+    for name in REGRESSION_CONFIGS:
+        rows = re.findall(r"^\|`%s`\|EvoDAG\|\d+\.\d\|$" % re.escape(name),
+                          page, flags=re.MULTILINE)
+        assert len(rows) >= 3, name
+    for row in (r"`HistGradientBoosting`\|scikit-learn\|5\.7",
+                r"`ExtraTrees`\|scikit-learn\|6\.7",
+                r"`RandomForest`\|scikit-learn\|7\.0",
+                r"`prs-fit`\|EvoDAG\|7\.1",
+                r"`prs-fit`\|3\.5", r"`rnd-rnd`\|5\.5",
+                r"`prs-fit`\|EvoDAG\|7\.3\|5\|6\.4\|3\|6\.8\|4",
+                r"`prs-fit`\|3\.6\|3\.5"):
+        assert re.search(r"^\|%s\|$" % row, page, flags=re.MULTILINE), row
+    for pvalue in ("2.02e-85", "6.28e-84", "1.57e-151", "0.000446",
+                   "1.07e-31", "2.23e-58", "1.44e-92", "0.0173"):
+        assert "p = " + pvalue in page, pvalue
+    assert "|`prs-fit` vs `rnd-rnd`|0.9955|26|9|0.02689|yes|" in page
+    # honest about where the default stands
+    assert "`prs-fit`, is **fourth** of the 25" in page
+    assert "**prs-fit (default)**" in page
+    # the configuration default of the campaign and the old fitness are not
+    # on the site
+    assert "`default`" not in page and "SAE" not in page
+    assert "random_generations=1" not in page
+
+
 def test_the_package_and_the_reference_mention_version_0_18_once():
     hits = []
     for pattern in ("*.py", "*.pyx"):

@@ -827,6 +827,16 @@ ranks in classification and 2.00 in regression), so these places rest on
 modest differences, and the regression results cover only repeat 0. The
 reasons for the change of order were not measured.
 
+The Performance page of the user site leaves `default` out, as the
+classification experiments do since `default` was removed from them: its
+tables have the 8 configurations and the 17 regressors. The ranks and the
+Friedman p-values without `default` were made with the stored results and
+the scripts as they are, removing `default` from `CONFIGS` in memory:
+`summary.main(["--repeats", "1", "--output", ...])` and
+`pairwise.main(["--output", ...])` after
+`summary.configs.CONFIGS.pop("default")`, run from this directory. The
+comparison of the two tasks already leaves it out.
+
 ### The fitness of 0.20.0 against the previous one
 
 The previous campaign of repeat 0 (commit `f4d1df8`, EvoDAG 0.19.0) ran the same

@@ -190,8 +190,11 @@ it, pushes to `master` deploy it; Pages has to be enabled once with the source "
   figures exist, and that the pages say nothing of the repository or of earlier versions (the
   one footnote of `website/pages/selection.qmd` about the first argument of the heuristics is the
   exception). `website/pages/performance.qmd` holds the results of the experiments of
-  `benchmarks/ecj2022/` (average ranks, macro-F1 per problem, training time), copied from the
-  summary those scripts write; no number on it is computed when the site is built.
+  `benchmarks/ecj2022/` (average ranks, macro-F1 per problem, training time) and of
+  `benchmarks/regression/` (RMSE, R² and time ranks, the pairwise tests of the configurations and the
+  comparison of the two tasks), copied from the summaries those scripts write; the regression tables leave
+  out the campaign's configuration `default`, as the classification experiments do. No number on it is
+  computed when the site is built.
 - **Developer reference** (Sphinx, `docs/`, served under the path dev of the site): one `automodule` per module of
   the package, NumPy-style docstrings, doctests. The user site says how to use EvoDAG; the
   reference says what each name does.
