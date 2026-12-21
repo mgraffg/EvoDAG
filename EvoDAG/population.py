@@ -265,9 +265,12 @@ class BasePopulation(object):
         trace = self.trace(v)
         ins = None
         if self._base._probability_calibration is not None:
-            node = hist[-1]
-            node.normalize()
-            X = np.array(node.hy).T
+            # the outputs of v, the node the model predicts with; normalize
+            # replaces hy, so the original outputs are put back afterwards
+            hy = v.hy
+            v.normalize()
+            X = np.array(v.hy).T
+            v.hy = hy
             y = np.array(self._base._y_klass)
             mask = np.ones(X.shape[0], dtype=bool)
             mask[self._base._mask_ts_index] = False
