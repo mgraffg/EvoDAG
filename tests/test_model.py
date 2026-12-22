@@ -385,6 +385,51 @@ def test_probability_calibration():
     default_nargs()
 
 
+def test_probability_calibration_early_stopping_outputs():
+    """The calibration is fitted on the validation outputs of the node the
+    model predicts with (the early stopping individual, not the last one of
+    the history), and calling ``model`` twice fits it on the same data."""
+
+    class C(object):
+        def fit(self, X, y):
+            self._X = X.copy()
+            return self
+
+    from EvoDAG import EvoDAG as evodag
+    for seed in range(4):
+        m = evodag.init(seed=seed, popsize=20, early_stopping_rounds=10,
+                        probability_calibration=C).fit(X, cl)
+        model = m.model()
+        mask = np.ones(X.shape[0], dtype=bool)
+        mask[m._mask_ts_index] = False
+        hy = np.array(model.decision_function(X)).T
+        assert_almost_equals(model._probability_calibration._X, hy[mask])
+        assert_almost_equals(m.model()._probability_calibration._X, hy[mask])
+    default_nargs()
+
+
+def test_probability_calibration_predict_proba_rows():
+    """``Model.predict_proba`` gives the calibration one row per example and
+    one column per class, the layout it was fitted on."""
+
+    class C(object):
+        def fit(self, X, y):
+            self._ncols = X.shape[1]
+            return self
+
+        def predict_proba(self, X):
+            assert X.shape[1] == self._ncols
+            return X
+
+    from EvoDAG import EvoDAG as evodag
+    m = evodag.init(seed=0, popsize=20, early_stopping_rounds=10,
+                    probability_calibration=C).fit(X, cl)
+    model = m.model()
+    hy = np.array(model.decision_function(X)).T
+    assert_almost_equals(model.predict_proba(X), hy)
+    default_nargs()
+
+
 def test_probability_calibration_ensemble():
 
     class C(object):

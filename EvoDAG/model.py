@@ -232,7 +232,8 @@ class Model(object):
         X : array_like
             Inputs, one row per example.
         """
-        X = self.decision_function(X, **kwargs)
+        # one row per example and one column per class, as in the fit
+        X = np.array(self.decision_function(X, **kwargs)).T
         return self._probability_calibration.predict_proba(X)
 
     def decision_function(self, X, **kwargs):
