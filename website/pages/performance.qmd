@@ -2,9 +2,13 @@
 title: "Performance"
 ---
 
-This page shows how well EvoDAG does on 30 classification problems and on 35 regression problems, how it compares with the classifiers and the regressors of [scikit-learn](http://scikit-learn.org), and how the selection schemes described in [Selection](selection.qmd) compare with each other. The classification part comes first; then [regression](#regression) and [the two tasks side by side](#classification-and-regression). The numbers were measured once and are copied here; they are not computed when the site is built.
+This page shows how well EvoDAG does on 30 classification problems and on 35 regression problems, how it compares with the classifiers and the regressors of [scikit-learn](http://scikit-learn.org), and how the selection schemes described in [Selection](selection.qmd) compare with each other. The two tasks are presented in parallel: [classification](#classification) first, then [regression](#regression), each with its setup, EvoDAG against the algorithms of scikit-learn, the training time and the selection schemes, and finally [the two tasks side by side](#classification-and-regression). The numbers were measured once and are copied here; they are not computed when the site is built.
 
-## The setup
+## Classification {#classification}
+
+In classification the default EvoDAG is the configuration `rnd-rnd` (random arguments, random choice of the individual that leaves, macro-F1 as fitness), and it is compared on 30 problems with 20 other EvoDAG configurations and 16 classifiers of scikit-learn.
+
+### The setup {#classification-setup}
 
 * **Problems.** 30 classification problems of the [UCI repository](https://archive.ics.uci.edu), listed below with the size of the training and of the test part, the number of variables and the number of classes. The problems that come with a training and a test set use them; the others are split in 70 % of the examples of each class for training and 30 % for test.
 * **Measure.** Macro-F1 on the test part (the mean over the classes of the F1 of each class; 1 is perfect). Systems are compared by the *average rank* over the problems: on each problem the systems are ranked by macro-F1, 1 is the best, and the ranks are averaged. Lower is better. The Friedman test says whether the systems of a table can be told apart at all.
@@ -46,9 +50,9 @@ The results differ from those printed in the selection article for the same conf
 |wine|125|53|13|3|
 |yeast|1039|445|9|10|
 
-## EvoDAG against the classifiers of scikit-learn
+### EvoDAG against the classifiers of scikit-learn {#classification-scikit-learn}
 
-The table has the 37 systems: the 21 EvoDAG configurations that [the next section](#the-selection-schemes) names and explains, among them the default, `rnd-rnd`, and the 16 classifiers of scikit-learn. Friedman test over the 30 problems: p = 1.59e-68.
+The table has the 37 systems: the 21 EvoDAG configurations, named and explained in [the selection schemes](#classification-selection-schemes) below, among them the default, `rnd-rnd`, and the 16 classifiers of scikit-learn. Friedman test over the 30 problems: p = 1.59e-68.
 
 |System|Family|Average rank|
 |:---|:---|---:|
@@ -90,7 +94,7 @@ The table has the 37 systems: the 21 EvoDAG configurations that [the next sectio
 |`BernoulliNB`|scikit-learn|31.9|
 |`NearestCentroid`|scikit-learn|33.0|
 
-The default EvoDAG, `rnd-rnd`, is **first** of the 37, with an average rank of 10.3. `ExtraTrees` (10.4) is second, `GradientBoosting` (10.9) third and `RandomForest` (11.0) fourth; the EvoDAG configurations that follow are `prs-fit-all` (11.1), `agr-rnd` (11.5), `agr-fit-all` (11.6). `MLP` (16.3) is ahead of 4 of the 21 EvoDAG configurations and `DecisionTree` (17.4) of 1 (`ads-rnd-all`, 18.2); the other 11 classifiers, `KNeighbors` (21.6), `LinearSVC` (21.8), `LogisticRegression` (21.8), `SVC` (25.2), `AdaBoost` (25.8), `GaussianNB` (26.8), `SGD` (29.9), `PassiveAggressive` (31.5), `Perceptron` (31.8), `BernoulliNB` (31.9), `NearestCentroid` (33.0), are behind every one of the 21. The Friedman test says that the 37 systems are not equivalent; it does not compare pairs, so the table does not say whether the differences between neighbouring systems are significant. A rank depends on the systems of its table, so these ranks are not comparable with those of the two tables of [the selection schemes](#the-selection-schemes).
+The default EvoDAG, `rnd-rnd`, is **first** of the 37, with an average rank of 10.3. `ExtraTrees` (10.4) is second, `GradientBoosting` (10.9) third and `RandomForest` (11.0) fourth; the EvoDAG configurations that follow are `prs-fit-all` (11.1), `agr-rnd` (11.5), `agr-fit-all` (11.6). `MLP` (16.3) is ahead of 4 of the 21 EvoDAG configurations and `DecisionTree` (17.4) of 1 (`ads-rnd-all`, 18.2); the other 11 classifiers, `KNeighbors` (21.6), `LinearSVC` (21.8), `LogisticRegression` (21.8), `SVC` (25.2), `AdaBoost` (25.8), `GaussianNB` (26.8), `SGD` (29.9), `PassiveAggressive` (31.5), `Perceptron` (31.8), `BernoulliNB` (31.9), `NearestCentroid` (33.0), are behind every one of the 21. The Friedman test says that the 37 systems are not equivalent; it does not compare pairs, so the table does not say whether the differences between neighbouring systems are significant. A rank depends on the systems of its table, so these ranks are not comparable with those of the two tables of [the selection schemes](#classification-selection-schemes).
 
 Here is the macro-F1 of the default EvoDAG and of the 16 classifiers on each problem (the columns are in the order of the table above, leaving out the other 20 EvoDAG configurations):
 
@@ -133,7 +137,7 @@ Here is the macro-F1 of the default EvoDAG and of the 16 classifiers on each pro
 
 Among the 17 systems of this table the default EvoDAG has the best macro-F1 (at the two decimals of the table) on `agaricus-lepiota`, `banknote`, `bank`, `biodeg`, `census-income`, `dota2`, `IndianLiverPatient`, `ml-prove` and `musk2` (tied with at least one classifier on `banknote`, `biodeg`, `dota2`, `ml-prove`, `musk2`). It does poorly on the problems with many classes: on `krkopt` (18 classes) its macro-F1 is 0.27 against 0.79 of `ExtraTrees` and 0.82 of `RandomForest`, and on `letter-recognition` (26 classes) 0.64 against 0.97 of `ExtraTrees` and 0.96 of `RandomForest`. The classifiers based on decision trees do well on those problems.
 
-## Training time
+### Training time {#classification-training-time}
 
 EvoDAG is slower than every classifier of scikit-learn. The table has the average rank of the time that each system takes to train, in seconds per training example (for EvoDAG, the sum over the 30 models); 1 is the fastest. Friedman test over the 30 problems: p = 4.57e-195.
 
@@ -179,7 +183,7 @@ EvoDAG is slower than every classifier of scikit-learn. The table has the averag
 
 On every problem the 21 EvoDAG systems are the 21 slowest. Of them `rnd-rnd`, the default, has the best average rank of time (18.0) and the four configurations of Angle-Driven Selection (`ads`) the worst (`ads-rnd` 34.2, `ads-rnd-all` 35.2, `ads-fit--fit` 36.0, `ads-fit--fit-all` 36.6). The times are the sum over the 30 models of the ensemble; since the models are independent they can be trained in parallel (`n_jobs`), which reduces the time you wait.
 
-## The selection schemes
+### The selection schemes {#classification-selection-schemes}
 
 The next two tables compare EvoDAG systems that differ only in the parameters of the selection (see [Selection](selection.qmd)). Each system is named by those parameters, `<parent>-<negative>`, with two optional parts:
 
@@ -190,7 +194,7 @@ The next two tables compare EvoDAG systems that differ only in the parameters of
 
 For example `rnd-rnd` is `selection="random"`, `negative_selection=False`: the default of classification (it does not use `first_selection` or `heuristic_functions`). `agr-rnd` is `selection="agreement"`, `negative_selection=False`, `first_selection="random"`, `heuristic_functions="tailored"`: the agreement for the arguments of the sum and of the classifiers that the selection article proposes. `fit-fit` is the classical selection, a tournament on fitness for the arguments and for the individual that leaves. All the systems use `fitness_function="macro-F1"` and `random_generations=0`.
 
-### Combinations of parent and negative selection
+#### Combinations of parent and negative selection {#classification-combinations}
 
 Fitness, random, cosine, Pearson and agreement for the parents; fitness or random for the individual that leaves; and the three heuristics also applied to every function (`-all`). Friedman test over the 30 problems: p = 0.0012.
 
@@ -213,7 +217,7 @@ Fitness, random, cosine, Pearson and agreement for the parents; fitness or rando
 
 The default configuration, `rnd-rnd`, the selection of every argument at random, is **first** of the 14, with 4.9; `prs-fit-all` (5.4), `agr-fit-all` (5.5), `agr-rnd` (5.6) and `agr-fit` (5.8) follow. The classical `fit-fit` is tenth with 6.6. Applying the cosine to every function is last (`sim-fit-all` 8.0, `sim-rnd-all` 9.0). Only the Friedman test was computed: the table says that the 14 combinations are not equivalent, not which pairs differ.
 
-### Selection schemes
+#### Selection schemes {#classification-schemes}
 
 Fifteen systems: some of the combinations of the previous table, Angle-Driven Selection (`ads`), Novelty Search (`nvs`) and the variants that choose the first argument by fitness (`--fit`). Friedman test over the 30 problems: p = 0.000262.
 
@@ -237,13 +241,15 @@ Fifteen systems: some of the combinations of the previous table, Angle-Driven Se
 
 In this table `rnd-rnd` (4.8) is the best-ranked, `agr-rnd` is second with 5.5 and `agr-fit` third with 5.8; the classical `fit-fit` is sixth with 6.5 (tied with `agr-rnd--fit`), Novelty Search (`nvs-rnd`) is tenth with 6.8 and the variants of Angle-Driven Selection are between 7.7 and 9.8. Again, only the Friedman test was computed.
 
-## Regression
+## Regression {#regression}
 
-### The setup in regression
+In regression the default EvoDAG is the configuration `prs-fit` (the Pearson heuristic for the arguments of the sum, a negative tournament for the individual that leaves, RSE as fitness), and it is compared on 35 problems with 19 other EvoDAG configurations and 17 regressors of scikit-learn. The sections follow those of classification.
+
+### The setup {#regression-setup}
 
 * **Problems.** The 35 problems of the [OpenML-CTR23](https://openreview.net/forum?id=HebAOoMm94) suite, a curated collection of tabular regression problems, listed below. Each problem is evaluated with the cross-validation of its OpenML task: the 10 folds of its first repetition. The score of a system on a problem is the mean over the 10 folds. Missing values (only in `fps_benchmark` and `Moneyball`) are replaced, in each fold, by the median of the training part.
 * **Measure.** The root mean squared error (RMSE) on the test fold; lower is better. As in classification, systems are compared by their average rank over the problems, and the Friedman test says whether the systems of a table can be told apart at all. The coefficient of determination R² (higher is better) and the training time are reported too.
-* **EvoDAG.** A system is `EnsembleRegressor(EvoDAGRegressor())` with 30 members: each member is trained on the training folds with the default parameters of regression, in which only the selection parameters change from one EvoDAG system to another, and there is no time limit. The prediction is the median of the 30 models. Nothing is tuned. The 20 configurations are those of classification except Novelty Search (`nvs-rnd`), which is not available in regression; they are named as in [the selection schemes](#the-selection-schemes), the variants `-all` and the agreement heuristic (`agr`) included, and in regression the agreement compares the signs of the outputs. All of them use `fitness_function="RSE"` and `random_generations=0`. The default of regression is `prs-fit`: `selection="pearson"`, `negative_selection=True`.
+* **EvoDAG.** A system is `EnsembleRegressor(EvoDAGRegressor())` with 30 members: each member is trained on the training folds with the default parameters of regression, in which only the selection parameters change from one EvoDAG system to another, and there is no time limit. The prediction is the median of the 30 models. Nothing is tuned. The 20 configurations are those of classification except Novelty Search (`nvs-rnd`), which is not available in regression; they are named as in [the selection schemes of classification](#classification-selection-schemes), the variants `-all` and the agreement heuristic (`agr`) included, and in regression the agreement compares the signs of the outputs. All of them use `fitness_function="RSE"` and `random_generations=0`. The default of regression is `prs-fit`: `selection="pearson"`, `negative_selection=True`.
 * **scikit-learn.** The 17 regressors `AdaBoost`, `BayesianRidge`, `DecisionTree`, `ElasticNet`, `ExtraTrees`, `GradientBoosting`, `HistGradientBoosting`, `KNeighbors`, `Lasso`, `LinearRegression`, `LinearSVR`, `MLP`, `PassiveAggressive`, `RandomForest`, `Ridge`, `SGD` and `SVR`, each with the default parameters of its class, after standardising the inputs (`StandardScaler`).
 
 |Problem|Examples|Variables|Categorical variables|Missing values|
@@ -284,7 +290,7 @@ In this table `rnd-rnd` (4.8) is the best-ranked, `agr-rnd` is second with 5.5 a
 |cars|804|17|0|0|
 |space_ga|3107|6|0|0|
 
-### EvoDAG against the regressors of scikit-learn
+### EvoDAG against the regressors of scikit-learn {#regression-scikit-learn}
 
 The table has the 37 systems: the 20 EvoDAG configurations, among them the default, `prs-fit`, and the 17 regressors of scikit-learn, ranked by the test RMSE. Friedman test over the 35 problems: p = 3.05e-114.
 
@@ -416,7 +422,7 @@ With R² instead of RMSE the order is almost the same; `ads-fit--fit-all` (10.7)
 |`ElasticNet`|scikit-learn|32.4|
 |`PassiveAggressive`|scikit-learn|34.6|
 
-### Training time in regression
+### Training time {#regression-training-time}
 
 As in classification, EvoDAG is slower than every regressor of scikit-learn: the average rank of the training time, in seconds per training example (for EvoDAG, the sum over the 30 models), 1 being the fastest. Friedman test over the 35 problems: p = 1.25e-227.
 
@@ -462,7 +468,7 @@ As in classification, EvoDAG is slower than every regressor of scikit-learn: the
 
 On every problem the 20 EvoDAG configurations are the 20 slowest. Of them `rnd-rnd` has the best average rank of time (18.8) and the four configurations of Angle-Driven Selection the worst (`ads-rnd` 34.2, `ads-rnd-all` 35.4, `ads-fit--fit` 35.8, `ads-fit--fit-all` 36.6); the default, `prs-fit`, has 30.9.
 
-### The selection schemes in regression
+### The selection schemes {#regression-selection-schemes}
 
 The 20 EvoDAG configurations ranked among themselves by the test RMSE. Friedman test over the 35 problems: p = 1.83e-10.
 
@@ -515,7 +521,7 @@ The Friedman test says that some configurations differ, not which. The pairs wer
 
 `prs-fit` has the best average rank (7.0), closely followed by `ads-fit--fit-all` (7.1) and `prs-rnd` (7.9). It is significantly better than the six agreement configurations, with a lower RMSE on 25 to 30 of the 35 problems, and than none of the other 13, against which its median ratios go from 0.9895 to 1.0003. Of the 190 pairs 21 are significant: 19 of them put `prs-fit`, `ads-fit--fit-all`, `prs-rnd`, `sim-fit` or `sim-rnd` ahead of an agreement configuration, and the other two are `ads-fit--fit-all` against `rnd-rnd` and against `ads-rnd-all`. The agreement configurations, which are among the best in classification, are between the eleventh and the last place here (11.0 to 13.0). `prs-fit` is the default because it has the best average rank and costs much less than `ads-fit--fit-all`, the second, which is the slowest configuration: the 30 models of `prs-fit` took 242 CPU hours over the 350 folds and those of `ads-fit--fit-all` 1 244, about five times as much. The two are not significantly different (Holm p = 1), and the results cover one repetition of the cross-validation.
 
-## Classification and regression
+## Classification and regression {#classification-and-regression}
 
 The two tasks differ in their problems, their measure (macro-F1 or RMSE) and their protocol, so only positions can be compared, not scores. The comparison uses the 32 systems that exist in both tasks: the 20 EvoDAG configurations of the regression experiments and the 12 algorithms of scikit-learn that have a classifier and a regressor (named `Regressor / Classifier` when the names differ). On every problem the 32 systems are ranked among themselves; the table has their average rank and place in classification (30 problems), in regression (35 problems) and over the 65 problems of both tasks, every problem weighing the same. Friedman test: p = 1.81e-38 in classification, p = 6.87e-77 in regression and p = 1.48e-116 over both tasks.
 

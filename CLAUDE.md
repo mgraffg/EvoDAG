@@ -193,8 +193,11 @@ it, pushes to `master` deploy it; Pages has to be enabled once with the source "
   `benchmarks/ecj2022/` (average ranks, macro-F1 per problem, training time) and of
   `benchmarks/regression/` (RMSE, R² and time ranks, the pairwise tests of the configurations and the
   comparison of the two tasks), copied from the summaries those scripts write; the regression tables leave
-  out the campaign's configuration `default`, as the classification experiments do. No number on it is
-  computed when the site is built.
+  out the campaign's configuration `default`, as the classification experiments do. The two tasks are
+  parallel sections (`## Classification` and `## Regression`, with the same subsections and explicit
+  ids such as `#regression-selection-schemes`, which other pages link), followed by the comparison of
+  the two tasks; `website/pages/selection.qmd` has a section on selection in regression. No number on
+  it is computed when the site is built.
 - **Developer reference** (Sphinx, `docs/`, served under the path dev of the site): one `automodule` per module of
   the package, NumPy-style docstrings, doctests. The user site says how to use EvoDAG; the
   reference says what each name does.

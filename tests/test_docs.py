@@ -528,6 +528,49 @@ def test_performance_page_has_the_results_of_the_regression_experiments():
     assert "random_generations=1" not in page
 
 
+def test_the_two_tasks_are_presented_in_parallel_and_coherently():
+    """review fix-3: the Performance page has one section per task with the
+    same subsections, the links reach their anchors, the Selection page
+    explains regression and no page keeps the counts of the first campaign"""
+    page = (PAGES / "performance.qmd").read_text(encoding="utf8")
+    headings = re.findall(r"^(#+ .*)$", page, flags=re.MULTILINE)
+    assert [h for h in headings if h.startswith("## ")] == [
+        "## Classification {#classification}",
+        "## Regression {#regression}",
+        "## Classification and regression {#classification-and-regression}"]
+    for task in ("classification", "regression"):
+        for section, anchor in (("The setup", "setup"),
+                                ("Training time", "training-time"),
+                                ("The selection schemes",
+                                 "selection-schemes")):
+            assert "### %s {#%s-%s}" % (section, task, anchor) in headings
+    assert "### EvoDAG against the classifiers of scikit-learn " \
+        "{#classification-scikit-learn}" in headings
+    assert "### EvoDAG against the regressors of scikit-learn " \
+        "{#regression-scikit-learn}" in headings
+    # every link to an anchor of the Performance page names an explicit id
+    ids = set(re.findall(r"\{#([\w-]+)\}", page))
+    selection = (PAGES / "selection.qmd").read_text(encoding="utf8")
+    parameters = (PAGES / "parameters.qmd").read_text(encoding="utf8")
+    links = re.findall(r"\]\(#([\w-]+)\)", page)
+    for text in (selection, parameters):
+        links += re.findall(r"\]\(performance\.qmd#([\w-]+)\)", text)
+    assert links
+    for anchor in links:
+        assert anchor in ids, anchor
+    assert "## Selection in regression" in selection
+    assert "(#selection-in-regression)" in selection
+    assert "performance.qmd#regression-selection-schemes" in selection
+    assert "defined only for classification" not in selection
+    for text in [path.read_text(encoding="utf8") for path in site_texts()] \
+            + [(ROOT / "CLAUDE.md").read_text(encoding="utf8")]:
+        for stale in ("nine configurations", "eight configurations",
+                      "fourth of 25", "of the 25", "8 EvoDAG configurations",
+                      "CD = 1.77"):
+            assert stale not in text, stale
+    assert "among the 20 EvoDAG configurations" in parameters
+
+
 def test_the_package_and_the_reference_mention_version_0_18_once():
     hits = []
     for pattern in ("*.py", "*.pyx"):

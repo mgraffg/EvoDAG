@@ -93,7 +93,7 @@ PrXO fits the training data very closely, so a long run overfits. Instead of shr
 The split is controlled by `tr_fraction` (0.5 by default):
 
 * In classification with the default fitness the validation set is `floor(n (1 - tr_fraction))` examples drawn at random from the $n$ training examples, and the draw is repeated until every class is present in the training part; everything else is the training part. The coefficients are then computed on a random subsample of the training part: for each one-against-the-rest problem it takes `tr_fraction` times the size of the smaller side from each side.
-* In regression a fraction `tr_fraction` of the examples is the training part and the rest is the validation part. The validation fitness is the negative squared error relative to the variance of the validation targets.
+* In regression a fraction `tr_fraction` of the examples is the training part and the rest is the validation part. The validation fitness is minus the measure of `fitness_function` on the validation part: by default the relative squared error, the squared error relative to the spread of the validation targets (with `"RAE"`, the absolute error relative to their absolute deviations).
 
 The split and the subsample are drawn at random from the seed, so two runs with different seeds learn from different views of the same data.
 
