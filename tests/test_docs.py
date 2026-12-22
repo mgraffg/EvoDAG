@@ -471,22 +471,26 @@ student_performance_por QSAR_fish_toxicity cars space_ga""".split()
 REGRESSORS = """LinearRegression Ridge Lasso ElasticNet BayesianRidge KNeighbors
 SVR LinearSVR DecisionTree RandomForest ExtraTrees AdaBoost GradientBoosting
 HistGradientBoosting MLP SGD PassiveAggressive""".split()
-REGRESSION_CONFIGS = """prs-fit ads-fit--fit sim-fit prs-rnd sim-rnd fit-fit
-ads-rnd rnd-rnd""".split()
+REGRESSION_CONFIGS = """prs-fit ads-fit--fit-all prs-rnd sim-fit sim-rnd
+ads-fit--fit prs-fit-all prs-rnd-all sim-rnd-all sim-fit-all agr-fit--fit
+agr-fit ads-rnd agr-rnd--fit agr-fit-all rnd-rnd fit-fit agr-rnd-all
+ads-rnd-all agr-rnd""".split()
 
 
 def test_performance_page_has_the_results_of_the_regression_experiments():
     page = (PAGES / "performance.qmd").read_text(encoding="utf8")
     assert len(REGRESSION_DATASETS) == 35 and len(REGRESSORS) == 17
-    assert len(REGRESSION_CONFIGS) == 8
+    assert len(set(REGRESSION_CONFIGS)) == 20
     assert "## Regression" in page
     assert "## Classification and regression" in page
     for name in REGRESSION_DATASETS:
-        # the table of the problems and the RMSE table
-        rows = re.findall(r"^\|%s\|" % re.escape(name), page,
+        # the table of the problems and the RMSE table of the default and
+        # the 17 regressors
+        rows = re.findall(r"^\|%s\|.*$" % re.escape(name), page,
                           flags=re.MULTILINE)
         assert len(rows) == 2, name
-    # the tables of RMSE, R² and time have the 25 systems
+        assert rows[1].count("|") == 20, name
+    # the tables of RMSE, R² and time have the 37 systems
     for name in REGRESSORS:
         rows = re.findall(r"^\|`%s`\|scikit-learn\|\d+\.\d\|$" % name,
                           page, flags=re.MULTILINE)
@@ -495,20 +499,28 @@ def test_performance_page_has_the_results_of_the_regression_experiments():
         rows = re.findall(r"^\|`%s`\|EvoDAG\|\d+\.\d\|$" % re.escape(name),
                           page, flags=re.MULTILINE)
         assert len(rows) >= 3, name
-    for row in (r"`HistGradientBoosting`\|scikit-learn\|5\.7",
-                r"`ExtraTrees`\|scikit-learn\|6\.7",
-                r"`RandomForest`\|scikit-learn\|7\.0",
-                r"`prs-fit`\|EvoDAG\|7\.1",
-                r"`prs-fit`\|3\.5", r"`rnd-rnd`\|5\.5",
-                r"`prs-fit`\|EvoDAG\|7\.3\|5\|6\.4\|3\|6\.8\|4",
-                r"`prs-fit`\|3\.6\|3\.5"):
+        # the table of the 20 configurations
+        assert re.search(r"^\|`%s`\|\d+\.\d\|$" % re.escape(name), page,
+                         flags=re.MULTILINE), name
+    # novelty search is not available in regression
+    assert "|`nvs-rnd`|" not in page.split("## Regression", 1)[1]
+    for row in (r"`HistGradientBoosting`\|scikit-learn\|9\.1",
+                r"`prs-fit`\|EvoDAG\|10\.6",
+                r"`ads-fit--fit-all`\|EvoDAG\|10\.7",
+                r"`ExtraTrees`\|scikit-learn\|10\.8",
+                r"`prs-fit`\|7\.0", r"`agr-rnd`\|13\.0",
+                r"`prs-fit`\|EvoDAG\|12\.0\|11\|9\.9\|2\|10\.8\|3",
+                r"`prs-fit`\|8\.3\|7\.0"):
         assert re.search(r"^\|%s\|$" % row, page, flags=re.MULTILINE), row
-    for pvalue in ("2.02e-85", "6.28e-84", "1.57e-151", "0.000446",
-                   "1.07e-31", "2.23e-58", "1.44e-92", "0.0173"):
+    for pvalue in ("3.05e-114", "9.78e-112", "1.25e-227", "1.83e-10",
+                   "1.81e-38", "6.87e-77", "1.48e-116", "2.82e-06"):
         assert "p = " + pvalue in page, pvalue
-    assert "|`prs-fit` vs `rnd-rnd`|0.9955|26|9|0.02689|yes|" in page
+    assert "|`prs-fit` vs `agr-rnd`|0.9936|30|5|0.0009581|yes|" in page
+    assert "|`prs-fit` vs `ads-fit--fit-all`|1.0003|15|20|1|no|" in page
+    # the Nemenyi critical difference is not computed for 20 configurations
+    assert "CD = " not in page
     # honest about where the default stands
-    assert "`prs-fit`, is **fourth** of the 25" in page
+    assert "`prs-fit`, is **second** of the 37" in page
     assert "**prs-fit (default)**" in page
     # the configuration default of the campaign and the old fitness are not
     # on the site
