@@ -2,7 +2,7 @@
 title: "Selection heuristics"
 ---
 
-When EvoDAG builds an offspring it has to choose the individuals that are the arguments of the function. By default, in classification, they are chosen at random, and not by fitness. The *selection heuristics* of the second EvoDAG article (see [Citing](citing.qmd)) are the alternative: they pick, for the functions that profit from it, arguments that are different from each other. This page explains the idea, says what each heuristic computes and how to select one with the parameters `selection`, `first_selection` and `heuristic_functions`. The [Performance](performance.qmd) page compares them on 30 classification problems.
+When EvoDAG builds an offspring it has to choose the individuals that are the arguments of the function. By default, in classification, they are chosen at random, and not by fitness. The *selection heuristics* of the second EvoDAG article (see [Citing](citing.qmd)) are the alternative: they pick, for the functions that profit from it, arguments that are different from each other. This page explains the idea, says what each heuristic computes and how to select one with the parameters `selection`, `first_selection` and `heuristic_functions`. The heuristics were proposed for classification, and most of this page is written for it; [Selection in regression](#selection-in-regression) says what changes in regression. The [Performance](performance.qmd) page compares them on 30 classification problems and on 35 regression problems.
 
 ## The idea
 
@@ -24,11 +24,11 @@ Let $\mathbf{u}$ and $\mathbf{v}$ be the semantics of two individuals.
 
 * **Cosine similarity.** Close to zero when the two vectors are close to orthogonal. Its absolute value is used, since a cosine of $1$ and of $-1$ are the same thing for linear independence: $$\bigl|\cos(\mathbf{u}, \mathbf{v})\bigr| = \frac{|\mathbf{u} \cdot \mathbf{v}|}{\lVert\mathbf{u}\rVert\,\lVert\mathbf{v}\rVert}.$$
 * **Pearson's correlation.** The same expression applied to the vectors after subtracting their means, so it measures linear correlation. It coincides with the cosine when the semantics are centred.
-* **Agreement.** The semantics are first turned into predicted labels (the position of the largest output) and the measure is the proportion of examples on which the two individuals predict the same label. It looks at what is predicted rather than at the raw values, and it is defined only for classification. For the vectors $\mathbf{p}$ and $\mathbf{q}$ of predicted labels $$\operatorname{agr}(\mathbf{p}, \mathbf{q}) = \frac{1}{n}\sum_{i=1}^{n} \delta(p_i = q_i),$$ and when $\mathbf{q}$ is the target the agreement is the accuracy of $\mathbf{p}$.
+* **Agreement.** The semantics are first turned into predicted labels (the position of the largest output) and the measure is the proportion of examples on which the two individuals predict the same label. It looks at what is predicted rather than at the raw values. In regression, where an individual has one output, the predicted label is the sign of the output, so the agreement is the proportion of examples on which the two outputs have the same sign (zero counting as a sign of its own). For the vectors $\mathbf{p}$ and $\mathbf{q}$ of predicted labels $$\operatorname{agr}(\mathbf{p}, \mathbf{q}) = \frac{1}{n}\sum_{i=1}^{n} \delta(p_i = q_i),$$ and when $\mathbf{q}$ is the target the agreement is the accuracy of $\mathbf{p}$.
 
 With several classes the cosine and Pearson's correlation are summed over the outputs.
 
-Each heuristic can be combined with two ways of choosing which individual leaves the population when an offspring arrives: the usual negative tournament on fitness, or a random choice. The default configuration of classification uses the random choice for the arguments and for the individual that leaves, that is, no heuristic; it is the one best ranked on the [Performance](performance.qmd) page.
+Each heuristic can be combined with two ways of choosing which individual leaves the population when an offspring arrives: the usual negative tournament on fitness, or a random choice. The default configuration of classification uses the random choice for the arguments and for the individual that leaves, that is, no heuristic; it is the one best ranked on the [Performance](performance.qmd) page. The default configuration of regression uses the Pearson heuristic for the arguments of the sum and the negative tournament for the individual that leaves (see [Selection in regression](#selection-in-regression)).
 
 ## The parameters
 
@@ -85,6 +85,34 @@ The validation of the three parameters raises `ValueError` for an unknown value,
 
 `selection="random"` chooses every argument at random; it is the default of classification. Another, indirect way is `random_generations`: while the current generation is not larger than it, every tournament that is not a negative one is replaced by a uniform random draw. With the default selection of classification no argument is chosen by a tournament on fitness, so `random_generations` has no effect there (the default file sets it to 0).
 
+## Selection in regression
+
+The same four parameters, `selection`, `negative_selection`, `first_selection` and `heuristic_functions`, choose the scheme in regression (`classifier=False`, or the regression classes of the [Python](python.qmd) page), with these differences:
+
+* **The default is `prs-fit`.** The regression parameter file sets `selection` `"pearson"`, `first_selection` `"random"`, `heuristic_functions` `"tailored"` and `negative_selection` true: the arguments of the sum are chosen by the Pearson heuristic against a reference drawn at random, the arguments of the other functions at random, and the individual that leaves by a negative tournament on fitness. The fitness is the relative squared error (`fitness_function` `"RSE"`) and `random_generations` is 0.
+* **`"tailored"` means the sum.** The functions the heuristics were designed for are the sum, `NaiveBayes`, `NaiveBayesMN` and `Centroid`, and the three classifiers are not used in regression (the regression file sets them to 0), so with `heuristic_functions="tailored"` the heuristic chooses only the arguments of the sum. With `"all"` it also chooses those of the other functions with more than one argument, which in the regression file are `Mul`, `Min`, `Max` and `Hypot`.
+* **Agreement compares signs.** An individual has one output, and the agreement heuristic compares the signs of the outputs of the candidate and of the reference, as described in [the three similarity measures](#the-three-similarity-measures). Cosine, Pearson and the angle are computed on that one output.
+* **No Novelty Search.** `selection="novelty"` raises `ValueError` in regression.
+
+Every other scheme of the table, the `--fit` variants (`first_selection="fitness"`) and the `-all` variants are available. The [regression results](performance.qmd#regression-selection-schemes) of the Performance page rank the 20 configurations that exist in both tasks; `prs-fit` has the best average rank among them, and the six agreement configurations are in the lower half. In code, with a tiny population so that it runs in seconds:
+
+```python
+import numpy as np
+from EvoDAG import EvoDAGE
+
+rng = np.random.RandomState(0)
+X = rng.randn(200, 3)
+y = X[:, 0] + X[:, 1] ** 2
+
+# prs-fit, the default of regression, written out
+prs_fit = EvoDAGE(n_estimators=2, popsize=50, early_stopping_rounds=50,
+                  classifier=False, selection="pearson",
+                  first_selection="random", heuristic_functions="tailored",
+                  negative_selection=True, fitness_function="RSE",
+                  seed=0).fit(X, y)
+print(prs_fit.predict(X)[:3])
+```
+
 ## Example
 
 The default configuration of classification is random arguments, a random choice of the individual that leaves and macro-F1 as fitness, so the first call below only writes it out. The parameters are given to the constructors as any other:
@@ -132,4 +160,4 @@ EvoDAG-train -C -n 30 --kw '{"selection": "fitness", "negative_selection": true}
 
 ## Results
 
-The [Performance](performance.qmd) page gives the average ranks of the combinations of parent and negative selection and of the selection schemes of the table above, on 30 classification problems.
+The [Performance](performance.qmd) page gives, for classification, the average ranks of [the combinations of parent and negative selection and of the selection schemes](performance.qmd#classification-selection-schemes) of the table above on 30 problems and, for regression, [the average ranks of the 20 configurations and the pairwise tests of the default](performance.qmd#regression-selection-schemes) on 35 problems; it also [compares the order of the configurations in the two tasks](performance.qmd#classification-and-regression).

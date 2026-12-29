@@ -97,7 +97,7 @@ Modules in the order the data flows; each is documented in the developer referen
   their data and results go to a directory named experiments at the repository root that git ignores.
   `benchmarks/regression/` holds the survey of regression benchmarks (`benchmarks/regression/README.md`, which
   chooses OpenML-CTR23) and `benchmarks/regression/datasets.py`, which prepares the chosen suite with its OpenML
-  splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the nine
+  splits (`split(data, repeat, fold)` gives one fold), followed by `benchmarks/regression/configs.py` (the twenty-one
   regression configurations and the seventeen scikit-learn regressors), `benchmarks/regression/run.py` (one unit: an
   ensemble of 30 `EvoDAGRegressor` on one repeat and fold, or the regressors on every fold),
   `benchmarks/regression/submit.py` (the Slurm job arrays), `benchmarks/regression/summary.py` (the ranked Markdown
@@ -140,7 +140,7 @@ network). `website/figures/make_figures.py` needs Graphviz (`dot`); `scripts/che
 queries PyPI.
 The full campaign of the selection heuristics experiments is thousands of CPU hours on Slurm and is launched
 by the maintainer; the dry run prints the `sbatch` commands and writes nothing (it needs the prepared datasets).
-The same holds for the regression campaign (`benchmarks/regression/submit.py`, 216 000 members); its smoke run and
+The same holds for the regression campaign (`benchmarks/regression/submit.py`, 504 000 members); its smoke run and
 the campaign are launched by the maintainer too.
 The parity check is the bit-level check for any change that claims to be an optimisation: record the reference before the
 change and check after it (about a minute and a half each).
@@ -190,8 +190,14 @@ it, pushes to `master` deploy it; Pages has to be enabled once with the source "
   figures exist, and that the pages say nothing of the repository or of earlier versions (the
   one footnote of `website/pages/selection.qmd` about the first argument of the heuristics is the
   exception). `website/pages/performance.qmd` holds the results of the experiments of
-  `benchmarks/ecj2022/` (average ranks, macro-F1 per problem, training time), copied from the
-  summary those scripts write; no number on it is computed when the site is built.
+  `benchmarks/ecj2022/` (average ranks, macro-F1 per problem, training time) and of
+  `benchmarks/regression/` (RMSE, R² and time ranks, the pairwise tests of the configurations and the
+  comparison of the two tasks), copied from the summaries those scripts write; the regression tables leave
+  out the campaign's configuration `default`, as the classification experiments do. The two tasks are
+  parallel sections (`## Classification` and `## Regression`, with the same subsections and explicit
+  ids such as `#regression-selection-schemes`, which other pages link), followed by the comparison of
+  the two tasks; `website/pages/selection.qmd` has a section on selection in regression. No number on
+  it is computed when the site is built.
 - **Developer reference** (Sphinx, `docs/`, served under the path dev of the site): one `automodule` per module of
   the package, NumPy-style docstrings, doctests. The user site says how to use EvoDAG; the
   reference says what each name does.

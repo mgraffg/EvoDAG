@@ -460,6 +460,117 @@ def test_performance_page_has_the_results_of_the_selection_experiments():
     assert "0.10." not in page and "PSMS" not in page
 
 
+REGRESSION_DATASETS = """abalone airfoil_self_noise auction_verification
+concrete_compressive_strength physiochemical_protein superconductivity
+geographical_origin_of_music solar_flare naval_propulsion_plant white_wine
+red_wine grid_stability video_transcoding wave_energy sarcos
+california_housing cpu_activity diamonds kin8nm pumadyn32nh miami_housing
+cps88wages socmob kings_county brazilian_houses fps_benchmark
+health_insurance fifa Moneyball energy_efficiency forest_fires
+student_performance_por QSAR_fish_toxicity cars space_ga""".split()
+REGRESSORS = """LinearRegression Ridge Lasso ElasticNet BayesianRidge KNeighbors
+SVR LinearSVR DecisionTree RandomForest ExtraTrees AdaBoost GradientBoosting
+HistGradientBoosting MLP SGD PassiveAggressive""".split()
+REGRESSION_CONFIGS = """prs-fit ads-fit--fit-all prs-rnd sim-fit sim-rnd
+ads-fit--fit prs-fit-all prs-rnd-all sim-rnd-all sim-fit-all agr-fit--fit
+agr-fit ads-rnd agr-rnd--fit agr-fit-all rnd-rnd fit-fit agr-rnd-all
+ads-rnd-all agr-rnd""".split()
+
+
+def test_performance_page_has_the_results_of_the_regression_experiments():
+    page = (PAGES / "performance.qmd").read_text(encoding="utf8")
+    assert len(REGRESSION_DATASETS) == 35 and len(REGRESSORS) == 17
+    assert len(set(REGRESSION_CONFIGS)) == 20
+    assert "## Regression" in page
+    assert "## Classification and regression" in page
+    for name in REGRESSION_DATASETS:
+        # the table of the problems and the RMSE table of the default and
+        # the 17 regressors
+        rows = re.findall(r"^\|%s\|.*$" % re.escape(name), page,
+                          flags=re.MULTILINE)
+        assert len(rows) == 2, name
+        assert rows[1].count("|") == 20, name
+    # the tables of RMSE, R² and time have the 37 systems
+    for name in REGRESSORS:
+        rows = re.findall(r"^\|`%s`\|scikit-learn\|\d+\.\d\|$" % name,
+                          page, flags=re.MULTILINE)
+        assert len(rows) >= 3, name
+    for name in REGRESSION_CONFIGS:
+        rows = re.findall(r"^\|`%s`\|EvoDAG\|\d+\.\d\|$" % re.escape(name),
+                          page, flags=re.MULTILINE)
+        assert len(rows) >= 3, name
+        # the table of the 20 configurations
+        assert re.search(r"^\|`%s`\|\d+\.\d\|$" % re.escape(name), page,
+                         flags=re.MULTILINE), name
+    # novelty search is not available in regression
+    assert "|`nvs-rnd`|" not in page.split("## Regression", 1)[1]
+    for row in (r"`HistGradientBoosting`\|scikit-learn\|9\.1",
+                r"`prs-fit`\|EvoDAG\|10\.6",
+                r"`ads-fit--fit-all`\|EvoDAG\|10\.7",
+                r"`ExtraTrees`\|scikit-learn\|10\.8",
+                r"`prs-fit`\|7\.0", r"`agr-rnd`\|13\.0",
+                r"`prs-fit`\|EvoDAG\|12\.0\|11\|9\.9\|2\|10\.8\|3",
+                r"`prs-fit`\|8\.3\|7\.0"):
+        assert re.search(r"^\|%s\|$" % row, page, flags=re.MULTILINE), row
+    for pvalue in ("3.05e-114", "9.78e-112", "1.25e-227", "1.83e-10",
+                   "1.81e-38", "6.87e-77", "1.48e-116", "2.82e-06"):
+        assert "p = " + pvalue in page, pvalue
+    assert "|`prs-fit` vs `agr-rnd`|0.9936|30|5|0.0009581|yes|" in page
+    assert "|`prs-fit` vs `ads-fit--fit-all`|1.0003|15|20|1|no|" in page
+    # the Nemenyi critical difference is not computed for 20 configurations
+    assert "CD = " not in page
+    # honest about where the default stands
+    assert "`prs-fit`, is **second** of the 37" in page
+    assert "**prs-fit (default)**" in page
+    # the configuration default of the campaign and the old fitness are not
+    # on the site
+    assert "`default`" not in page and "SAE" not in page
+    assert "random_generations=1" not in page
+
+
+def test_the_two_tasks_are_presented_in_parallel_and_coherently():
+    """review fix-3: the Performance page has one section per task with the
+    same subsections, the links reach their anchors, the Selection page
+    explains regression and no page keeps the counts of the first campaign"""
+    page = (PAGES / "performance.qmd").read_text(encoding="utf8")
+    headings = re.findall(r"^(#+ .*)$", page, flags=re.MULTILINE)
+    assert [h for h in headings if h.startswith("## ")] == [
+        "## Classification {#classification}",
+        "## Regression {#regression}",
+        "## Classification and regression {#classification-and-regression}"]
+    for task in ("classification", "regression"):
+        for section, anchor in (("The setup", "setup"),
+                                ("Training time", "training-time"),
+                                ("The selection schemes",
+                                 "selection-schemes")):
+            assert "### %s {#%s-%s}" % (section, task, anchor) in headings
+    assert "### EvoDAG against the classifiers of scikit-learn " \
+        "{#classification-scikit-learn}" in headings
+    assert "### EvoDAG against the regressors of scikit-learn " \
+        "{#regression-scikit-learn}" in headings
+    # every link to an anchor of the Performance page names an explicit id
+    ids = set(re.findall(r"\{#([\w-]+)\}", page))
+    selection = (PAGES / "selection.qmd").read_text(encoding="utf8")
+    parameters = (PAGES / "parameters.qmd").read_text(encoding="utf8")
+    links = re.findall(r"\]\(#([\w-]+)\)", page)
+    for text in (selection, parameters):
+        links += re.findall(r"\]\(performance\.qmd#([\w-]+)\)", text)
+    assert links
+    for anchor in links:
+        assert anchor in ids, anchor
+    assert "## Selection in regression" in selection
+    assert "(#selection-in-regression)" in selection
+    assert "performance.qmd#regression-selection-schemes" in selection
+    assert "defined only for classification" not in selection
+    for text in [path.read_text(encoding="utf8") for path in site_texts()] \
+            + [(ROOT / "CLAUDE.md").read_text(encoding="utf8")]:
+        for stale in ("nine configurations", "eight configurations",
+                      "fourth of 25", "of the 25", "8 EvoDAG configurations",
+                      "CD = 1.77"):
+            assert stale not in text, stale
+    assert "among the 20 EvoDAG configurations" in parameters
+
+
 def test_the_package_and_the_reference_mention_version_0_18_once():
     hits = []
     for pattern in ("*.py", "*.pyx"):

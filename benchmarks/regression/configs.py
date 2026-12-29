@@ -17,11 +17,14 @@ A configuration is a dictionary of engine parameters (the ``params`` of
 ``EvoDAGRegressor``) that differ from the regression file
 ``EvoDAG/conf/default_parameters_r.json``. ``default`` is the file itself
 without a time limit; the other names follow ``benchmarks/ecj2022/configs.py``:
-``<parent>-<negative>[--<first>]``, the parent selection (``fit`` fitness,
-``rnd`` random, ``sim`` cosine, ``prs`` Pearson, ``ads`` angle), the negative
-selection (``fit`` or ``rnd``) and the selection of the first parent when it
-is not ``rnd``. Novelty search is not implemented in regression and agreement
-compares predicted labels, so neither is here.
+``<parent>-<negative>[--<first>][-all]``, the parent selection (``fit``
+fitness, ``rnd`` random, ``agr`` agreement, ``sim`` cosine, ``prs`` Pearson,
+``ads`` angle), the negative selection (``fit`` or ``rnd``), the selection of
+the first parent when it is not ``rnd``, and ``-all`` when the heuristic is
+applied to every function. They are the configurations of
+``benchmarks/ecj2022/configs.py`` but ``nvs-rnd``: novelty search is not
+implemented in regression. In regression the agreement compares the signs of
+the outputs.
 
 >>> CONFIGS["ads-fit--fit"]["selection"], CONFIGS["ads-fit--fit"]["first_selection"]
 ('angle', 'fitness')
@@ -44,33 +47,48 @@ QUICK = dict(popsize=50, early_stopping_rounds=50)
 QUICK_MEMBERS = 3
 MEMBERS = 30
 
-PARENT = {"fit": "fitness", "rnd": "random", "sim": "cosine",
-          "prs": "pearson", "ads": "angle"}
+PARENT = {"fit": "fitness", "rnd": "random", "agr": "agreement",
+          "sim": "cosine", "prs": "pearson", "ads": "angle"}
 FIRST = {"rnd": "random", "fit": "fitness"}
 
-# (name, parent, negative, first)
+# (name, parent, negative, first, functions); the eight of the campaign of
+# repeat 0 first, then the twelve added by a review fix (fix-1, after that
+# campaign) in the order of benchmarks/ecj2022/configs.py, so that the task
+# files of the first eight do not change
 _ROWS = [
-    ("fit-fit", "fit", "fit", "rnd"),
-    ("rnd-rnd", "rnd", "rnd", "rnd"),
-    ("sim-rnd", "sim", "rnd", "rnd"),
-    ("sim-fit", "sim", "fit", "rnd"),
-    ("prs-rnd", "prs", "rnd", "rnd"),
-    ("prs-fit", "prs", "fit", "rnd"),
-    ("ads-rnd", "ads", "rnd", "rnd"),
-    ("ads-fit--fit", "ads", "fit", "fit"),
+    ("fit-fit", "fit", "fit", "rnd", "tailored"),
+    ("rnd-rnd", "rnd", "rnd", "rnd", "tailored"),
+    ("sim-rnd", "sim", "rnd", "rnd", "tailored"),
+    ("sim-fit", "sim", "fit", "rnd", "tailored"),
+    ("prs-rnd", "prs", "rnd", "rnd", "tailored"),
+    ("prs-fit", "prs", "fit", "rnd", "tailored"),
+    ("ads-rnd", "ads", "rnd", "rnd", "tailored"),
+    ("ads-fit--fit", "ads", "fit", "fit", "tailored"),
+    ("agr-rnd", "agr", "rnd", "rnd", "tailored"),
+    ("agr-fit", "agr", "fit", "rnd", "tailored"),
+    ("agr-rnd-all", "agr", "rnd", "rnd", "all"),
+    ("agr-fit-all", "agr", "fit", "rnd", "all"),
+    ("sim-rnd-all", "sim", "rnd", "rnd", "all"),
+    ("sim-fit-all", "sim", "fit", "rnd", "all"),
+    ("prs-rnd-all", "prs", "rnd", "rnd", "all"),
+    ("prs-fit-all", "prs", "fit", "rnd", "all"),
+    ("agr-fit--fit", "agr", "fit", "fit", "tailored"),
+    ("agr-rnd--fit", "agr", "rnd", "fit", "tailored"),
+    ("ads-rnd-all", "ads", "rnd", "rnd", "all"),
+    ("ads-fit--fit-all", "ads", "fit", "fit", "all"),
 ]
 
 
-def _config(parent, negative, first):
+def _config(parent, negative, first, functions):
     return {**SELECTION_COMMON, "selection": PARENT[parent],
             "negative_selection": negative == "fit",
             "first_selection": FIRST[first],
-            "heuristic_functions": "tailored"}
+            "heuristic_functions": functions}
 
 
 CONFIGS = {"default": dict(time_limit=None)}
-CONFIGS.update((name, _config(parent, negative, first))
-               for name, parent, negative, first in _ROWS)
+CONFIGS.update((name, _config(parent, negative, first, functions))
+               for name, parent, negative, first, functions in _ROWS)
 
 # (name, module, class) of the scikit-learn regressors, default parameters;
 # one missing from the installed scikit-learn is skipped by run.py

@@ -113,11 +113,14 @@ contains the model, and `iris.data` is the test set.
 # Performance #
 
 On 30 classification problems the default EvoDAG, an ensemble of 30 models, is
-fourth of 37 systems (the 21 EvoDAG configurations and 16 classifiers of
-scikit-learn) in average rank of the macro-F1. Of the classifiers of
-scikit-learn only `ExtraTrees` ranks ahead of it, `RandomForest` and
-`GradientBoosting` are level with it and the other 13 are behind, and it is
-slower to train than all of them. The
+first of 37 systems (the 21 EvoDAG configurations and 16 classifiers of
+scikit-learn) in average rank of the macro-F1, just ahead of `ExtraTrees`,
+`GradientBoosting` and `RandomForest`. On 35 regression problems of the
+OpenML-CTR23 suite the default EvoDAG for regression is second of 37 systems
+(20 EvoDAG configurations and 17 regressors of scikit-learn) in average rank of
+the test RMSE, behind `HistGradientBoosting` and ahead of the other 16
+regressors. In both tasks it is slower to train than
+every algorithm of scikit-learn. The
 [Performance](https://mgraffg.github.io/EvoDAG/pages/performance.html) page has
 the tables.
 
