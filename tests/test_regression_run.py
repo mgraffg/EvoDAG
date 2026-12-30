@@ -643,3 +643,44 @@ def test_no_absolute_path_in_the_scripts():
     for path in SCRIPTS.glob("*"):
         if path.suffix in (".py", ".md"):
             assert "/" + "home" + "/" not in path.read_text(), path
+
+
+# -- the PowMul configuration (issue #114) ---------------------------------
+
+def test_powmul_configuration_is_the_default_with_powmul():
+    assert list(configs.POWMUL_CONFIGS) == ["prs-fit-pow"]
+    assert "prs-fit-pow" not in configs.CONFIGS
+    assert len(configs.CONFIGS) == 21
+    assert configs.ALL_CONFIGS == {**configs.CONFIGS, **configs.POWMUL_CONFIGS}
+    expected = dict(configs.params_for("prs-fit"), Mul=0, PowMul=20)
+    assert configs.params_for("prs-fit-pow") == expected
+    assert configs.params_for("prs-fit-pow", quick=True)["popsize"] == 50
+    # the classifier counterparts are not touched
+    assert "prs-fit-pow" not in configs.CLASSIFIER_COUNTERPARTS
+
+
+def test_powmul_quick_unit_uses_powmul_and_not_mul(base):
+    pytest.importorskip("sklearn")
+    import gzip
+    import pickle
+    from EvoDAG.node import Mul, PowMul
+    try:
+        assert runner.main(["--dataset", "toy", "--config", "prs-fit-pow",
+                            "--repeat", "0", "--fold", "1", "--quick",
+                            "--keep-models", "--root",
+                            str(base.parent)]) == 0
+        directory = base / "results-quick" / "toy" / "prs-fit-pow" / "r0-f1"
+        result = json.loads((directory / "result.json").read_text())
+        assert result["members"] == 3 and result["config"] == "prs-fit-pow"
+        for i in range(3):
+            with gzip.open(directory / ("member-%d.model.gz" % i)) as fpt:
+                member = pickle.load(fpt)
+            function_set = member._engine().function_set
+            assert PowMul in function_set and Mul not in function_set
+            assert not any(type(n) is Mul for n in member.model_._hist)
+    finally:
+        PowMul.nargs = 2
+        Mul.nargs = 2
+    with pytest.raises(SystemExit):
+        runner.main(["--dataset", "toy", "--config", "nope", "--repeat", "0",
+                     "--fold", "0", "--quick", "--root", str(base.parent)])

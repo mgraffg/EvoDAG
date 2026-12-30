@@ -24,6 +24,17 @@ function (the ``*`` of the article).
 
 >>> CONFIGS["agr-fit--fit"]["selection"], CONFIGS["agr-fit--fit"]["first_selection"]
 ('agreement', 'fitness')
+
+:data:`POWMUL_CONFIGS` holds ``rnd-rnd-pow``, the default ``rnd-rnd`` with
+``Mul`` replaced by the opt-in ``PowMul`` of the same arity (20). It is kept
+apart from :data:`CONFIGS` so that the summaries, which list their systems
+from :data:`CONFIGS`, and the numbers copied from them do not change;
+``benchmarks/powmul/report.py`` compares it with ``rnd-rnd``.
+:func:`params_for`, ``run.py`` and ``submit.py`` accept the names of both
+(:data:`ALL_CONFIGS`).
+
+>>> sorted(set(params_for("rnd-rnd-pow").items()) ^ set(params_for("rnd-rnd").items()))
+[('Mul', 0), ('PowMul', 20)]
 """
 import importlib.util
 from pathlib import Path
@@ -83,6 +94,14 @@ def _config(parent, negative, first, functions):
 
 CONFIGS = {name: _config(parent, negative, first, functions)
            for name, _, parent, negative, first, functions in _ROWS}
+
+# the default (rnd-rnd) with Mul replaced by PowMul, compared with it by
+# benchmarks/powmul/report.py; not in CONFIGS, so that the summaries and the
+# Performance page do not change
+POWMUL_CONFIGS = {"rnd-rnd-pow": {**CONFIGS["rnd-rnd"], "Mul": 0,
+                                  "PowMul": 20}}
+# every name that params_for, run.py and submit.py accept
+ALL_CONFIGS = {**CONFIGS, **POWMUL_CONFIGS}
 
 # column headers the article uses for each configuration
 ARTICLE_NAMES = {name: [x.strip() for x in article.split(",")]
@@ -145,10 +164,10 @@ def params_for(config, quick=False):
     """The ``params`` of ``EvoDAGClassifier`` (without the seed, which is its
     ``random_state``) for a configuration. They go through ``params`` because a
     ``time_limit`` of ``None`` there means no limit."""
-    if config not in CONFIGS:
+    if config not in ALL_CONFIGS:
         raise ValueError("unknown configuration %r; choose among %s"
-                         % (config, sorted(CONFIGS)))
-    params = {**COMMON, **CONFIGS[config]}
+                         % (config, sorted(ALL_CONFIGS)))
+    params = {**COMMON, **ALL_CONFIGS[config]}
     if quick:
         params.update(QUICK)
     return params

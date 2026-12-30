@@ -1235,3 +1235,68 @@ def test_no_absolute_path_in_the_scripts():
     for path in SCRIPTS.glob("*"):
         if path.suffix in (".py", ".md"):
             assert "/" + "home" + "/" not in path.read_text(), path
+
+
+# -- the PowMul configuration (issue #114) ---------------------------------
+
+def test_powmul_configuration_is_the_default_with_powmul():
+    assert list(configs.POWMUL_CONFIGS) == ["rnd-rnd-pow"]
+    assert "rnd-rnd-pow" not in configs.CONFIGS
+    assert len(configs.CONFIGS) == 21
+    assert configs.ALL_CONFIGS == {**configs.CONFIGS, **configs.POWMUL_CONFIGS}
+    expected = dict(configs.params_for("rnd-rnd"), Mul=0, PowMul=20)
+    assert configs.params_for("rnd-rnd-pow") == expected
+    assert configs.params_for("rnd-rnd-pow", quick=True)["popsize"] == 50
+    with pytest.raises(ValueError):
+        configs.params_for("fit-fit-pow")
+
+
+def test_powmul_quick_unit_uses_powmul_and_not_mul(tmp_path):
+    pytest.importorskip("sklearn")
+    from EvoDAG.node import Mul, PowMul
+    from EvoDAG.estimators import EvoDAGClassifier
+    root = make_root(tmp_path)
+    try:
+        assert runner.main(["--dataset", "toy", "--config", "rnd-rnd-pow",
+                            "--quick", "--root", str(root)]) == 0
+        directory = runner.unit_dir(root, "toy", "rnd-rnd-pow", quick=True)
+        assert directory == tmp_path / "results-quick" / "toy" / "rnd-rnd-pow"
+        result = json.loads((directory / "result.json").read_text())
+        assert result["members"] == 3 and result["config"] == "rnd-rnd-pow"
+        assert result["params"]["PowMul"] == 20 and result["params"]["Mul"] == 0
+        estimators, _ = runner.load_members(directory, 3)
+        for member in estimators:
+            assert isinstance(member, EvoDAGClassifier)
+            function_set = member._engine().function_set
+            assert PowMul in function_set and Mul not in function_set
+            assert not any(type(n) is Mul for n in member.model_._hist)
+    finally:
+        PowMul.nargs = 2
+        Mul.nargs = 2
+    with pytest.raises(SystemExit):
+        runner.main(["--dataset", "toy", "--config", "nope", "--quick",
+                     "--root", str(root)])
+
+
+def test_powmul_dry_run_submits_only_its_units(tmp_path, monkeypatch, capsys):
+    root = make_root(tmp_path, names=("alpha", "beta"))
+    monkeypatch.setattr(submit, "running_jobs", lambda **kw: [])
+    before = snapshot(root)
+    assert submit.main(["--dry-run", "--root", str(root), "--configs",
+                        "rnd-rnd-pow", "--no-sklearn"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    commands = [x for x in out if x.startswith("sbatch")]
+    notes = [x for x in out if x.startswith("#")]
+    assert len(commands) == 2 and all("--array=0-0 " in c for c in commands)
+    assert all(n.endswith(": rnd-rnd-pow") for n in notes)
+    assert snapshot(root) == before
+    # the default list is still the 21 configurations of the article
+    assert submit.main(["--dry-run", "--root", str(root), "--datasets",
+                        "alpha", "--no-sklearn"]) == 0
+    note = [x for x in capsys.readouterr().out.splitlines()
+            if x.startswith("#")][0]
+    assert "rnd-rnd-pow" not in note
+    assert len(note.split(": ")[-1].split()) == 21
+    with pytest.raises(SystemExit):
+        submit.main(["--dry-run", "--root", str(root), "--configs", "nope"])
+    capsys.readouterr()

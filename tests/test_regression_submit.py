@@ -407,3 +407,28 @@ def test_wait(tmp_path, monkeypatch, capsys):
 def test_missing_manifest(tmp_path):
     with pytest.raises(SystemExit, match="manifest.json"):
         submit.main(["--dry-run", "--root", str(tmp_path)])
+
+
+def test_powmul_dry_run_submits_only_its_units(tmp_path, capsys, no_queue):
+    base = make_base(tmp_path)
+    before = snapshot(tmp_path)
+    assert submit.main(["--dry-run", "--root", str(tmp_path), "--configs",
+                        "prs-fit-pow", "--repeats", "1", "--no-sklearn"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    commands = [x for x in out if x.startswith("sbatch")]
+    notes = [x for x in out if x.startswith("#")]
+    assert len(commands) == 2
+    for note in notes:
+        assert note.endswith(": prs-fit-pow:r0-f0 prs-fit-pow:r0-f1")
+    assert snapshot(tmp_path) == before
+    assert not (base / "logs").exists()
+    # the default list does not include it
+    assert submit.main(["--dry-run", "--root", str(tmp_path), "--datasets",
+                        "alpha", "--no-sklearn"]) == 0
+    out = capsys.readouterr().out
+    assert "prs-fit-pow" not in out
+    assert N_CONFIGS == 21
+    with pytest.raises(SystemExit):
+        submit.main(["--dry-run", "--root", str(tmp_path), "--configs",
+                     "rnd-rnd-pow"])
+    capsys.readouterr()

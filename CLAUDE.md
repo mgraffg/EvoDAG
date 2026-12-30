@@ -109,6 +109,12 @@ Modules in the order the data flows; each is documented in the developer referen
   `benchmarks/regression/pairwise.py` (Wilcoxon tests with Holm's correction on every pair of configurations and the
   Nemenyi critical difference, to choose the regression default); their data and results go to the regression subdirectory
   of the ignored experiments directory.
+  `benchmarks/powmul/` holds `benchmarks/powmul/report.py`, which reads the stored results of both campaigns and writes a
+  Markdown report comparing each default with its PowMul configuration (wins, ties and losses, Wilcoxon, training time).
+  Those configurations, `rnd-rnd-pow` and `prs-fit-pow` (the default with `Mul` 0 and `PowMul` 20), are in a dictionary
+  `POWMUL_CONFIGS` of `benchmarks/ecj2022/configs.py` and `benchmarks/regression/configs.py`, apart from `CONFIGS`, so that the
+  summaries, the pairwise tests, the comparison and the Performance page do not change; `params_for` and the run and submit
+  scripts of both tasks accept the names of both (`ALL_CONFIGS`).
   `scripts/`: the PyPI version check.
 - `.github/workflows/`: `.github/workflows/test.yml`, `.github/workflows/website.yml`,
   `.github/workflows/publish-pypi.yml` and `.github/workflows/wheels.yml` (the same wheel build, without
@@ -232,5 +238,5 @@ unless asked. The conda-forge feedstock is a separate repository.
   `tests/test_packaging.py`, `tests/test_public_api.py` and `tests/test_golden.py`. The selection
   schemes are in `tests/test_selection.py`, the optimisations in `tests/test_optimisations.py`,
   and the scripts of the experiments in `tests/test_ecj2022_datasets.py`, `tests/test_regression_datasets.py`, `tests/test_ecj2022_run.py`,
-  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py`, `tests/test_regression_compare.py`, `tests/test_regression_pairwise.py` and `tests/test_ecj2022_parity.py`.
+  `tests/test_regression_run.py`, `tests/test_regression_submit.py`, `tests/test_regression_summary.py`, `tests/test_regression_compare.py`, `tests/test_regression_pairwise.py`, `tests/test_powmul_report.py` and `tests/test_ecj2022_parity.py`.
 - The package supports Python 3.11 or newer (`requires-python` in `pyproject.toml`).

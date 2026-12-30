@@ -618,9 +618,9 @@ def main(argv=None):
             config = json.load(fpt)[index]
     if config is None:
         parser.error("give --config, --task-file or --sklearn")
-    if config not in configs.CONFIGS:
+    if config not in configs.ALL_CONFIGS:
         parser.error("unknown configuration %r; choose among %s"
-                     % (config, ", ".join(sorted(configs.CONFIGS))))
+                     % (config, ", ".join(sorted(configs.ALL_CONFIGS))))
     return run_evodag_unit(root, args.dataset, config, args.workers,
                            args.members, args.quick)
 
