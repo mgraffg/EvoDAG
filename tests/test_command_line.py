@@ -31,8 +31,9 @@ def default_nargs():
         Sq, Acos, Asin, Atan,\
         Tan, Cosh, Sinh, Tanh, Acosh, Asinh, Atanh,\
         Expm1, Log, Log2, Log10, Lgamma, Sign, Ceil, Floor,\
-        NaiveBayes, NaiveBayesMN
-    for f in [Add, Mul, Div, Min, Max, Atan2, Hypot, NaiveBayes, NaiveBayesMN]:
+        NaiveBayes, NaiveBayesMN, PowMul
+    for f in [Add, Mul, Div, Min, Max, Atan2, Hypot, NaiveBayes, NaiveBayesMN,
+              PowMul]:
         f.nargs = 2
     for f in [Fabs, Exp, Sqrt, Sin, Cos, Log1p,
               Sq, Acos, Asin, Atan,
@@ -1283,3 +1284,40 @@ def test_predict_proba():
     os.unlink('model.evodag')
     os.unlink('output.evodag')
     default_nargs()
+
+
+def test_train_params_file_with_powmul():
+    import os
+    import json
+    from EvoDAG.command_line import CommandLineTrain
+    from EvoDAG.node import PowMul
+    fname = training_set()
+    with open(os.path.join(os.path.dirname(__file__), '..', 'EvoDAG', 'conf',
+                           'default_parameters_r.json')) as fpt:
+        conf = json.load(fpt)
+    conf.update(dict(popsize=10, early_stopping_rounds=10, PowMul=3))
+    with open('params.json', 'w') as fpt:
+        json.dump([conf], fpt)
+    try:
+        sys.argv = ['EvoDAG', '-n1', '-P', 'params.json',
+                    '--model', 'model.evodag', fname]
+        c = CommandLineTrain()
+        c.parse_args()
+        assert os.path.isfile('model.evodag')
+        assert PowMul.nargs == 3
+    finally:
+        os.unlink(fname)
+        default_nargs()
+
+
+def test_fs_type_constraint_knows_powmul():
+    import argparse
+    from EvoDAG import command_line
+    obj = command_line.CommandLineParams.__new__(
+        command_line.CommandLineParams)
+    for classifier in [True, False]:
+        obj.data = argparse.Namespace(classifier=classifier)
+        params = dict(PowMul=[0, 2], NaiveBayes=[2], popsize=[10])
+        obj.fs_type_constraint(params)
+        assert params['PowMul'] == [0, 2]
+        assert ('NaiveBayes' in params) == classifier

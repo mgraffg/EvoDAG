@@ -22,7 +22,7 @@ from .node import Sq, Min, Max
 from .node import Atan2, Hypot, Acos, Asin, Atan, Tan, Cosh, Sinh
 from .node import Tanh, Acosh, Asinh, Atanh, Expm1, Log, Log2, Log10
 from .node import Lgamma, Sign, Ceil, Floor, NaiveBayes, NaiveBayesMN
-from .node import Centroid
+from .node import Centroid, PowMul
 from .model import Model
 from .population import SteadyState
 from .utils import tonparray
@@ -94,8 +94,9 @@ class EvoDAG(object):
         ``early_stopping_rounds`` (4000).
     function_set : list, optional
         Classes of ``EvoDAG.node`` that may be used to create offspring
-        (default: all of them). ``init`` builds it from the function keys
-        of the parameters (``Add``, ``Mul``, ...).
+        (default: all of them except the opt-in ``PowMul``). ``init``
+        builds it from the function keys of the parameters (``Add``,
+        ``Mul``, ...; see ``function_registry``).
     tr_fraction : float, optional
         Proportion of the data used for training when it is split into the
         training and the validation part (default 0.5). With 1 there is no
@@ -1523,3 +1524,32 @@ class EvoDAG(object):
 
 RGP = EvoDAG
 RootGP = RGP
+
+#: The function classes that are not in the default ``function_set`` of the
+#: engine constructor; a parameter key with their name switches them on.
+OPT_IN_FUNCTIONS = [PowMul]
+
+
+def function_registry():
+    """Every function class that a parameter key can name, in order.
+
+    The default ``function_set`` of the engine constructor followed by the
+    opt-in classes (``OPT_IN_FUNCTIONS``). ``RandomParameterSearch.process_params``
+    and the command line resolve the function keys (``Add``, ``PowMul``, ...)
+    with it, and the ``function_set`` they build follows this order.
+
+    Returns
+    -------
+    list
+        The node classes.
+
+    Examples
+    --------
+    >>> from EvoDAG.base import function_registry
+    >>> names = [f.__name__ for f in function_registry()]
+    >>> names[:3], names[-1]
+    (['Add', 'Mul', 'Div'], 'PowMul')
+    """
+    # an instance (not the signature) as before: creating it seeds NumPy's
+    # global generator, which the callers have always done
+    return list(EvoDAG()._function_set) + OPT_IN_FUNCTIONS

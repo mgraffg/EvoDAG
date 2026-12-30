@@ -78,7 +78,10 @@ Modules in the order the data flows; each is documented in the developer referen
 - **Parameters** are JSON in `EvoDAG/conf/`: `EvoDAG/conf/default_parameters.json` (classification),
   `EvoDAG/conf/default_parameters_r.json` (regression) and `EvoDAG/conf/parameter_values.json`
   (the space of the random search). A key named like a function (`Add`, `Mul`, ...) switches it on (boolean) or sets its
-  arity (integer, 0 removes it). `EvoDAG/gp.py` is legacy code that the engine does not use.
+  arity (integer, 0 removes it). The keys are resolved by `function_registry` in `EvoDAG/base.py`: the
+  constructor's default `function_set` followed by the opt-in `PowMul` (a power product with fitted exponents),
+  which is in neither file, nor in the random search space, nor in that default; its golden cases are the group
+  `nodes_opt_in`. `EvoDAG/gp.py` is legacy code that the engine does not use.
   There are two layers of defaults: these files (read by `EvoDAGE`, `EvoDAG.model.EvoDAG`, `init`
   and the command line) and the keyword defaults of the engine constructor in `EvoDAG/base.py`
   (used only when the class is called directly); the Parameters page of the user site lists both.

@@ -482,6 +482,183 @@ class Mul(Function1):
         return r, hr
 
 
+class PowMul(Function1):
+    """Power product of its arguments with one fitted exponent per argument; symbol ``pmul``.
+
+    The output, per output of the node, is
+
+    .. math:: w \\cdot \\mathrm{sign}\\left(\\prod_i x_i\\right) \\prod_i |x_i|^{\\alpha_i},
+
+    which is zero wherever an argument is zero, also with negative exponents
+    (as in ``array_utils.mul``, zero times infinity is zero). With every
+    :math:`\\alpha_i = 1` it is :class:`Mul`. Per-argument scale factors
+    would collapse into the single weight :math:`w`; the exponents do not.
+
+    The exponents are fitted on the training part, against the target, by
+    Gauss-Newton in the original space starting at :math:`\\alpha = 1`: a step
+    solves by least squares :math:`y \\approx c_0 g + \\sum_i c_i\\, g \\log|x_i|`,
+    where :math:`g` is the product with the current exponents, and sets
+    :math:`\\alpha_i \\leftarrow \\alpha_i + c_i / c_0`. A step is kept only if
+    the training sum of squared errors of the refitted weight decreases,
+    so the node is never worse than :class:`Mul` on the training part. The
+    number of steps is ``gauss_newton_steps`` (a class attribute, 1 by
+    default, also accepted as a constructor keyword); after the steps
+    :math:`w` is the least-squares weight of :math:`g`, as in
+    :class:`Function1`.
+
+    It is opt-in: it is not in the engine's default ``function_set`` nor in
+    the parameter files, and the parameter key ``PowMul`` (its arity, or a
+    boolean) switches it on. The weight of each output is the array
+    ``[w, alpha_1, ..., alpha_n]`` (a list of them with several outputs).
+
+    Examples
+    --------
+    With a given weight the node evaluates without fitting:
+
+    >>> import numpy as np
+    >>> from EvoDAG.node import Variable, PowMul
+    >>> x1 = Variable(0, weight=1.0)
+    >>> x1.hy = np.array([4.0, -1.0, 0.0])
+    >>> x2 = Variable(1, weight=1.0)
+    >>> x2.hy = np.array([9.0, 4.0, 2.0])
+    >>> node = PowMul([0, 1], weight=np.array([3.0, 2.0, 0.5]))
+    >>> node.eval([x1, x2])
+    True
+    >>> np.round(node.hy, 10).tolist()
+    [144.0, -6.0, 0.0]
+
+    The exponents are fitted against the target:
+
+    >>> rng = np.random.RandomState(0)
+    >>> a, b = rng.uniform(0.5, 2, 100), rng.uniform(0.5, 2, 100)
+    >>> X = [Variable(0, weight=1.0), Variable(1, weight=1.0)]
+    >>> X[0].hy, X[1].hy = a, b
+    >>> node = PowMul([0, 1], ytr=3 * a ** 2 * np.sqrt(b), mask=np.ones(100),
+    ...               gauss_newton_steps=20)
+    >>> node.eval(X)
+    True
+    >>> np.round(node.weight, 4).tolist()
+    [3.0, 2.0, 0.5]
+    """
+    symbol = 'pmul'
+    nargs = 2
+    min_nargs = 2
+    unique_args = True
+    density_safe = False
+    regression = True
+    gauss_newton_steps = 1
+
+    def __init__(self, *args, gauss_newton_steps=None, **kwargs):
+        super(PowMul, self).__init__(*args, **kwargs)
+        self._variable = sorted(self._variable)
+        if gauss_newton_steps is not None:
+            self.gauss_newton_steps = gauss_newton_steps
+
+    @staticmethod
+    def power(xs, alpha):
+        """``sign(prod x) * prod |x_i| ** alpha_i`` of the vectors ``xs``; zero wherever an argument is zero."""
+        sgn = au.sign(au.cummul(xs))
+        logs = [au.log(au.fabs(x)) for x in xs]
+        return PowMul._power(sgn, logs, alpha)
+
+    @staticmethod
+    def _power(sgn, logs, alpha):
+        # where an argument is zero its log is -inf and the sum may be nan;
+        # the sign is zero there and au.mul gives zero
+        with np.errstate(invalid='ignore', over='ignore'):
+            s = [au.mul_scalar(lg, float(a)) for lg, a in zip(logs, alpha)]
+            return au.mul(sgn, au.exp(au.cumsum(s)))
+
+    def _finite_output(self, g):
+        if self._finite:
+            g = au.finite(g)
+        return g
+
+    @staticmethod
+    def _sse(g, w, ytr, mask):
+        r = ytr - au.mul_scalar(g, w)
+        return au.sq_sum(au.mul(r, mask))
+
+    def _fit_output(self, xs, ytr, mask):
+        """Return ``[w, alpha_1, ..., alpha_n]`` fitted for one output, or None if the first least squares fails."""
+        if not isinstance(mask, np.ndarray):
+            mask = np.full(ytr.shape[0], float(mask))
+        sgn = au.sign(au.cummul(xs))
+        logs = [au.log(au.fabs(x)) for x in xs]
+        alpha = np.ones(len(xs))
+        g = self._finite_output(self._power(sgn, logs, alpha))
+        w = self.compute_weight([g], ytr=ytr, mask=mask)
+        if w is None:
+            return None
+        w = w[0]
+        sse = self._sse(g, w, ytr, mask)
+        for _ in range(self.gauss_newton_steps):
+            cols = [g] + [au.mul(g, lg) for lg in logs]
+            if not all([au.isfinite(c) for c in cols]):
+                break
+            c = self.compute_weight(cols, ytr=ytr, mask=mask)
+            if c is None or c[0] == 0:
+                break
+            _alpha = alpha + np.asarray(c[1:]) / c[0]
+            if not np.all(np.isfinite(_alpha)):
+                break
+            _g = self._finite_output(self._power(sgn, logs, _alpha))
+            if not au.isfinite(_g):
+                break
+            _w = self.compute_weight([_g], ytr=ytr, mask=mask)
+            if _w is None:
+                break
+            _w = _w[0]
+            _sse = self._sse(_g, _w, ytr, mask)
+            if not _sse < sse:
+                break
+            alpha, g, w, sse = _alpha, _g, _w, _sse
+        return np.concatenate([[w], alpha])
+
+    def set_weight(self, hy):
+        """Fit ``[w, alpha_1, ..., alpha_n]`` per output from the argument outputs hy if not set; False on failure."""
+        if self.weight is not None:
+            return True
+        if not self._multiple_outputs:
+            w = self._fit_output(hy, self._ytr, self._mask)
+            if w is None:
+                return False
+            self.weight = w
+            return True
+        W = []
+        for _hy, _ytr, _mask in zip(hy, self._ytr, self._mask):
+            w = self._fit_output(_hy, _ytr, _mask)
+            if w is None:
+                return False
+            W.append(w)
+        self.weight = W
+        return True
+
+    def _output(self, xs, w):
+        return au.mul_scalar(self._finite_output(self.power(xs, w[1:])), float(w[0]))
+
+    def eval(self, X):
+        """Evaluate the node on X, fitting the weight and the exponents if they are not set."""
+        X = [X[x] for x in self.variable]
+        hy, hyt = self.hy2listM(X)
+        if not self.set_weight(hy):
+            return False
+        weight = self.weight
+        if self._multiple_outputs:
+            if not all([np.all(np.isfinite(w)) for w in weight]):
+                return False
+            self.hy = [self._output(x, w) for x, w in zip(hy, weight)]
+            if hyt is not None:
+                self.hy_test = [self._output(x, w) for x, w in zip(hyt, weight)]
+        else:
+            if not np.all(np.isfinite(weight)):
+                return False
+            self.hy = self._output(hy, weight)
+            if hyt is not None:
+                self.hy_test = self._output(hyt, weight)
+        return True
+
+
 class Div(Function1):
     """Element-wise division of the first argument by the second, scaled by a least-squares weight; symbol /."""
     symbol = '/'

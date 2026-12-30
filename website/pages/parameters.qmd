@@ -100,9 +100,22 @@ There is one parameter for every function that EvoDAG can use to build an indivi
 | `Atan`, `Fabs`, `Sin`, `Sqrt`, `Tan`, `Tanh` | one-argument functions | true |
 | `Acos`, `Acosh`, `Asin`, `Asinh`, `Atanh`, `Ceil`, `Cos`, `Cosh`, `Exp`, `Expm1`, `Floor`, `Lgamma`, `Log`, `Log10`, `Log1p`, `Log2`, `Sign`, `Sinh`, `Sq` | one-argument functions | false |
 | `Argmax`, `Argmin` | present in the file with value 0, but not part of the engine's function set, so a value has no effect | 0 |
+| `PowMul` | power product $w\,\mathrm{sign}(\prod_i x_i)\prod_i \lvert x_i\rvert^{\alpha_i}$ with one fitted exponent per argument (at least two distinct arguments) | absent: switched off |
 
 In regression `NaiveBayes`, `NaiveBayesMN` and `Centroid` are not used, and in
 the regression configuration they are 0.
+
+`PowMul` is opt-in: it is in neither file nor in the space of the random
+search, and it is used only when a configuration contains the key (an integer
+for its number of arguments, or `true`), for instance `EvoDAGRegressor(params={"PowMul": 2})`
+or `"PowMul": 2` in a parameters file. Its output is zero wherever an argument is
+zero, and with every exponent equal to 1 it is `Mul`. The exponents are fitted
+against the target on the training part by one Gauss–Newton step from
+$\alpha_i = 1$ (the least squares of $y \approx c_0 g + \sum_i c_i\,g\log|x_i|$,
+where $g$ is the product, gives $\alpha_i \leftarrow \alpha_i + c_i / c_0$); the
+step is kept only if it lowers the training squared error, so `PowMul` never fits
+the training part worse than `Mul` with the same arguments. The weight $w$ is then
+fitted by least squares, as for the other functions.
 
 ## Parameters of the evolution
 

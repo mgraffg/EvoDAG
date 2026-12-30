@@ -432,3 +432,51 @@ def test_max_training_size():
         assert t <= 6
         return
     assert False        
+
+
+def test_powmul_fit_and_store(tmp_path):
+    import gzip
+    import pickle
+    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    from EvoDAG.node import PowMul
+    rng = np.random.RandomState(0)
+    Xp = rng.uniform(0.5, 2, (200, 3))
+    y = 3 * Xp[:, 0] ** 2 * np.sqrt(Xp[:, 1])
+    try:
+        m = SingleEvoDAG(classifier=False, PowMul=2, popsize=50,
+                         early_stopping_rounds=50, seed=0,
+                         time_limit=None).fit(Xp, y)
+        model = m.model
+        nodes = [n for n in model._hist if isinstance(n, PowMul)]
+        assert len(nodes)
+        assert all(len(n.weight) == 3 for n in nodes)
+        hy = m.predict(Xp)
+        fname = str(tmp_path / 'model.evodag')
+        with gzip.open(fname, 'w') as fpt:
+            pickle.dump(m, fpt)
+        with gzip.open(fname) as fpt:
+            m2 = pickle.load(fpt)
+        assert np.all(m2.predict(Xp) == hy)
+    finally:
+        default_nargs()
+
+
+def test_powmul_classification_fit():
+    import pickle
+    from EvoDAG import RootGP
+    from EvoDAG.node import Add, PowMul
+    rng = np.random.RandomState(0)
+    Xp = rng.uniform(0.5, 2, (200, 3))
+    y = (Xp[:, 0] ** 2 * Xp[:, 1] > 2).astype(int)
+    y[Xp[:, 2] > 1.8] = 2
+    gp = RootGP(generations=np.inf, popsize=20, early_stopping_rounds=20,
+                function_set=[Add, PowMul], seed=0, multiple_outputs=True)
+    gp.fit(Xp, y)
+    model = gp.model()
+    nodes = [n for n in model._hist if isinstance(n, PowMul)]
+    assert len(nodes)
+    assert all(isinstance(n.weight, list) and len(n.weight) == 3
+               for n in nodes)
+    hy = model.predict(Xp)
+    model2 = pickle.loads(pickle.dumps(model))
+    assert np.all(model2.predict(Xp) == hy)

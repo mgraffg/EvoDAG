@@ -243,3 +243,48 @@ def test_random_parameter_search_beyond_32_bits(monkeypatch):
     key = 3 ** 25 - 1
     assert rs[key] == {k: 2 for k in params}
     assert rs[np.uint64(key)] == rs[key]
+
+
+def test_process_params_powmul():
+    from EvoDAG.utils import RandomParameterSearch
+    from EvoDAG.base import function_registry, OPT_IN_FUNCTIONS
+    from EvoDAG.node import PowMul, Add, Mul
+    from EvoDAG import EvoDAG
+    from test_command_line import default_nargs
+    default = EvoDAG()._function_set
+    assert PowMul not in default
+    assert OPT_IN_FUNCTIONS == [PowMul]
+    assert function_registry() == list(default) + [PowMul]
+    try:
+        args = RandomParameterSearch.process_params(
+            {"PowMul": 5, "Mul": 2, "Add": True, "popsize": 10})
+        assert args["function_set"] == [Add, Mul, PowMul]
+        assert PowMul.nargs == 5
+        assert args["popsize"] == 10
+        args = RandomParameterSearch.process_params({"PowMul": 0, "Add": 3})
+        assert args["function_set"] == [Add]
+        args = RandomParameterSearch.process_params({"PowMul": True})
+        assert args["function_set"] == [PowMul]
+        assert RandomParameterSearch.process_params({}) == {}
+        # the order of an existing configuration is unchanged
+        names = [f.__name__ for f in default]
+        args = RandomParameterSearch.process_params({k: True for k in reversed(names)})
+        assert args["function_set"] == list(default)
+    finally:
+        default_nargs()
+
+
+def test_init_powmul():
+    from EvoDAG import RGP, EvoDAG
+    from EvoDAG.node import PowMul
+    from test_command_line import default_nargs
+    try:
+        default = RGP.init().function_set
+        assert PowMul not in default
+        evo = RGP.init(PowMul=5)
+        assert evo.function_set == default + [PowMul]
+        assert PowMul.nargs == 5
+        assert RGP.init(classifier=False).function_set == RGP.init(classifier=False, PowMul=0).function_set
+        assert PowMul not in EvoDAG()._function_set
+    finally:
+        default_nargs()
