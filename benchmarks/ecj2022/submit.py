@@ -436,7 +436,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = runner.resolve_root(args.root)
     config_names = args.configs or list(configs.CONFIGS)
-    unknown = [c for c in config_names if c not in configs.CONFIGS]
+    # the names of POWMUL_CONFIGS are accepted, but only when given
+    unknown = [c for c in config_names if c not in configs.ALL_CONFIGS]
     if unknown:
         parser.error("unknown configurations: %s" % ", ".join(unknown))
     manifest = read_manifest(root)

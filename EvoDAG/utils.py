@@ -495,7 +495,8 @@ class RandomParameterSearch(object):
     def process_params(a):
         """Convert a configuration into the arguments of the engine.
 
-        The keys that are the name of a function (``Add``, ``Mul``, ...)
+        The keys that are the name of a function (``Add``, ``Mul``, ...,
+        and the opt-in ``PowMul``; see ``EvoDAG.base.function_registry``)
         become the ``function_set``: a boolean switches the function on or
         off and an integer sets its number of arguments (0 removes it). The
         other keys are returned unchanged.
@@ -519,10 +520,11 @@ class RandomParameterSearch(object):
         >>> args["popsize"]
         100
         """
-        from EvoDAG import EvoDAG
+        from EvoDAG.base import function_registry
+        registry = function_registry()
         fs_class = {}
         function_set = []
-        for x in EvoDAG()._function_set:
+        for x in registry:
             fs_class[x.__name__] = x
         args = {}
         for k, v in a.items():
@@ -533,7 +535,6 @@ class RandomParameterSearch(object):
                     function_set.append(fs_class[k])
             else:
                 args[k] = v
-            fs_evo = EvoDAG()._function_set
-            fs_evo = filter(lambda x: x in function_set, fs_evo)
-            args['function_set'] = [x for x in fs_evo]
+        if len(a):
+            args['function_set'] = [x for x in registry if x in function_set]
         return args

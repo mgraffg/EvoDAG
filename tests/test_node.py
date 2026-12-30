@@ -673,3 +673,152 @@ def test_density_cache():
     assert v.density == 0
     v.hy = [np.array([0.0, 1.0, 1.0, 1.0]), np.array([0.0, 0.0, 0.0, 1.0])]
     assert v.density == 0.5
+
+
+def _powmul_args(*vectors):
+    from EvoDAG.node import Variable
+    args = []
+    for k, v in enumerate(vectors):
+        var = Variable(k, weight=1.0)
+        var.hy = np.asarray(v, dtype=float)
+        args.append(var)
+    return args
+
+
+def test_powmul_fixed_weight():
+    from EvoDAG.node import PowMul
+    x1 = [2.0, -2.0, 0.0, 3.0, -1.5, 0.0]
+    x2 = [4.0, 4.0, 5.0, -2.0, -0.5, 0.0]
+    args = _powmul_args(x1, x2)
+    for alpha in [(2.0, 0.5), (-1.0, 1.5), (-0.5, -2.0), (1.0, 1.0)]:
+        w = np.array([1.5, alpha[0], alpha[1]])
+        n = PowMul([0, 1], weight=w)
+        assert n.eval(args)
+        a, b = np.array(x1), np.array(x2)
+        expected = np.zeros_like(a)
+        nz = (a != 0) & (b != 0)
+        expected[nz] = (1.5 * np.sign(a[nz] * b[nz]) *
+                        np.abs(a[nz]) ** alpha[0] * np.abs(b[nz]) ** alpha[1])
+        assert_almost_equals(n.hy, expected)
+        # zero wherever an argument is zero, also with negative exponents
+        assert np.all(n.hy[~nz] == 0)
+        assert n.hy_test is None
+    # with exponents 1 it is Mul's product
+    n = PowMul([0, 1], weight=np.array([1.0, 1.0, 1.0]))
+    assert n.eval(args)
+    assert_almost_equals(n.hy, np.array(x1) * np.array(x2))
+
+
+def test_powmul_test_set_and_signature():
+    from EvoDAG.node import PowMul
+    args = _powmul_args([1.0, 2.0], [3.0, 4.0], [2.0, 2.0])
+    for a in args:
+        a.hy_test = a.hy * 2
+    n = PowMul([2, 0], weight=np.array([2.0, 1.0, 3.0]))
+    assert n.variable == [0, 2]
+    assert n.signature() == 'pmul|0|2'
+    assert n.eval(args)
+    assert_almost_equals(n.hy_test, 2.0 * np.array([2.0, 4.0]) * np.array([4.0, 4.0]) ** 3)
+    assert PowMul.unique_args and PowMul.min_nargs == 2
+    assert PowMul.regression and PowMul.classification
+    assert not PowMul.density_safe
+    assert PowMul.gauss_newton_steps == 1
+
+
+def test_powmul_recovers_exponents():
+    from EvoDAG.node import PowMul
+    rng = np.random.RandomState(1)
+    a, b = rng.uniform(0.2, 3, 200), rng.uniform(0.2, 3, 200)
+    mask = np.zeros(200)
+    mask[:100] = 1
+    # the target of the library is zero outside the training mask
+    y = 3 * a ** 2 * b ** 0.5 * mask
+    args = _powmul_args(a, b)
+    n = PowMul([0, 1], ytr=y, mask=mask, gauss_newton_steps=30)
+    assert n.gauss_newton_steps == 30 and PowMul.gauss_newton_steps == 1
+    assert n.eval(args)
+    assert_almost_equals(n.weight, [3.0, 2.0, 0.5], decimal=5)
+    assert_almost_equals(n.hy, 3 * a ** 2 * b ** 0.5, decimal=4)
+    # the class attribute changes the default
+    default = PowMul.gauss_newton_steps
+    try:
+        PowMul.gauss_newton_steps = 30
+        n2 = PowMul([0, 1], ytr=y, mask=mask)
+        assert n2.eval(args)
+        assert_almost_equals(n2.weight, n.weight)
+    finally:
+        PowMul.gauss_newton_steps = default
+
+
+def test_powmul_never_worse_than_mul():
+    from EvoDAG.node import Mul, PowMul
+    for seed in range(5):
+        gp, args = create_problem_node(nargs=4, seed=seed)
+        for nargs in [2, 3, 4]:
+            vars = list(range(nargs))
+            mul = Mul(vars, ytr=gp._ytr, mask=gp._mask)
+            assert mul.eval(args)
+            pmul = PowMul(vars, ytr=gp._ytr, mask=gp._mask)
+            assert pmul.eval(args)
+            m = gp._mask
+            sse_mul = au.sq_sum(au.mul(gp._ytr - mul.hy, m))
+            sse_pmul = au.sq_sum(au.mul(gp._ytr - pmul.hy, m))
+            assert sse_pmul <= sse_mul * (1 + 1e-12)
+            assert len(pmul.weight) == nargs + 1
+    # with zero steps it is Mul
+    gp, args = create_problem_node(nargs=4, seed=0)
+    mul = Mul([0, 1, 2], ytr=gp._ytr, mask=gp._mask)
+    mul.eval(args)
+    pmul = PowMul([0, 1, 2], ytr=gp._ytr, mask=gp._mask, gauss_newton_steps=0)
+    pmul.eval(args)
+    assert_almost_equals(pmul.hy, mul.hy)
+    assert_almost_equals(pmul.weight[1:], [1, 1, 1])
+
+
+def test_powmul_rejected():
+    from EvoDAG.node import PowMul
+    # the product overflows and the outputs are not made finite: the least
+    # squares fails, as for Mul
+    args = _powmul_args([1e200, 1.0], [1e200, 2.0])
+    n = PowMul([0, 1], ytr=np.array([1.0, 2.0]), mask=np.ones(2), finite=False)
+    assert not n.eval(args)
+    # a stored weight that is not finite
+    args = _powmul_args([1.0, 2.0], [3.0, 4.0])
+    n = PowMul([0, 1], weight=np.array([1.0, np.nan, 1.0]))
+    assert not n.eval(args)
+
+
+def test_powmul_multiple_outputs():
+    from EvoDAG.node import Variable, PowMul
+    for flag in [False, True]:
+        gp, args = create_problem_node(nargs=4, seed=0)
+        if flag:
+            for i in args:
+                i.hy_test = None
+        gp2, _ = create_problem_node(nargs=4, seed=1)
+        ytr = [gp._ytr, gp._ytr]
+        mask = [gp._mask, gp2._mask]
+        vars = [Variable(k, ytr=ytr, mask=mask) for k in range(len(args))]
+        [x.eval(args) for x in vars]
+        node = PowMul([0, 1, 2], ytr=ytr, mask=mask)
+        assert node.eval(vars)
+        assert isinstance(node.weight, list) and len(node.weight) == 2
+        assert isinstance(node.hy, list) and len(node.hy) == 2
+        gp, args = create_problem_node(nargs=4, seed=0)
+        vars2 = [Variable(k, ytr=gp._ytr, mask=gp._mask) for k in range(len(args))]
+        [x.eval(args) for x in vars2]
+        node2 = PowMul([0, 1, 2], ytr=gp._ytr, mask=gp._mask)
+        assert node2.eval(vars2)
+        assert_almost_equals(node2.weight, node.weight[0])
+        assert au.SSE(node2.hy, node.hy[0]) == 0
+        if flag:
+            assert node.hy_test is None
+        else:
+            assert au.SSE(node2.hy_test, node.hy_test[0]) == 0
+        # the stored copy evaluates to the same without fitting
+        stored = node.tostore()
+        assert stored.eval(vars)
+        assert au.SSE(stored.hy[1], node.hy[1]) == 0
+        import json
+        d = json.loads(node.tojson())
+        assert d['node'] == 'PowMul' and len(d['weight']) == 2

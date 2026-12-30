@@ -61,6 +61,7 @@ How the code computes the coefficients:
 * Only the examples selected by the training mask take part in the sums (see [the validation split](#early-stopping-and-the-validation-split)).
 * For a function with several outputs (classification) the coefficients are computed once per class against that class's target vector.
 * Three functions are *classifiers* and do not use least squares: they are built directly from the class labels of the training part. `NaiveBayes` fits a Gaussian Naive Bayes whose features are the semantics of its arguments (a mean and a variance per class and per argument), `NaiveBayesMN` is the multinomial version of it, and `Centroid` computes the centroid of each class and outputs minus the squared distance to it. They exist only for classification.
+* The opt-in function `PowMul` (see [Parameters](parameters.qmd#the-function-set)) also fits an exponent for each argument, $w\,\mathrm{sign}(\prod_i x_i)\prod_i |x_i|^{\alpha_i}$: the exponents come from a least-squares (Gauss–Newton) step that starts at the product, and the weight $w$ from least squares as above.
 
 ### The function set
 

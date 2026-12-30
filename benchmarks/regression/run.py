@@ -702,9 +702,9 @@ def main(argv=None):
     if config is None or repeat is None or fold is None:
         parser.error("give --config, --repeat and --fold, or --task-file, "
                      "or --sklearn")
-    if config not in configs.CONFIGS:
+    if config not in configs.ALL_CONFIGS:
         parser.error("unknown configuration %r; choose among %s"
-                     % (config, ", ".join(sorted(configs.CONFIGS))))
+                     % (config, ", ".join(sorted(configs.ALL_CONFIGS))))
     return run_evodag_unit(base, args.dataset, config, int(repeat),
                            int(fold), args.workers, args.members, args.quick,
                            args.keep_models)

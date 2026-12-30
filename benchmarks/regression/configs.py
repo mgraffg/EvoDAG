@@ -30,6 +30,17 @@ the outputs.
 ('angle', 'fitness')
 >>> params_for("default")["popsize"], params_for("default")["time_limit"]
 (4000, None)
+
+:data:`POWMUL_CONFIGS` holds ``prs-fit-pow``, the default ``prs-fit`` with
+``Mul`` replaced by the opt-in ``PowMul`` of the same arity (20). It is kept
+apart from :data:`CONFIGS` so that ``summary.py``, ``pairwise.py`` and
+``compare.py``, which list their systems from :data:`CONFIGS`, and the numbers
+copied from them do not change; ``benchmarks/powmul/report.py`` compares it
+with ``prs-fit``. :func:`params_for`, ``run.py`` and ``submit.py`` accept the
+names of both (:data:`ALL_CONFIGS`).
+
+>>> sorted(set(params_for("prs-fit-pow").items()) ^ set(params_for("prs-fit").items()))
+[('Mul', 0), ('Mul', 20), ('PowMul', 20)]
 """
 import json
 from pathlib import Path
@@ -89,6 +100,14 @@ def _config(parent, negative, first, functions):
 CONFIGS = {"default": dict(time_limit=None)}
 CONFIGS.update((name, _config(parent, negative, first, functions))
                for name, parent, negative, first, functions in _ROWS)
+
+# the default (prs-fit) with Mul replaced by PowMul, compared with it by
+# benchmarks/powmul/report.py; not in CONFIGS, so that the summaries, the
+# pairwise tests, the comparison and the Performance page do not change
+POWMUL_CONFIGS = {"prs-fit-pow": {**CONFIGS["prs-fit"], "Mul": 0,
+                                  "PowMul": 20}}
+# every name that params_for, run.py and submit.py accept
+ALL_CONFIGS = {**CONFIGS, **POWMUL_CONFIGS}
 
 # (name, module, class) of the scikit-learn regressors, default parameters;
 # one missing from the installed scikit-learn is skipped by run.py
@@ -153,11 +172,11 @@ def params_for(config, quick=False):
     """The ``params`` of ``EvoDAGRegressor`` for a configuration: the
     regression file, then the configuration, then :data:`QUICK` when
     ``quick``. A ``time_limit`` of ``None`` there means no limit."""
-    if config not in CONFIGS:
+    if config not in ALL_CONFIGS:
         raise ValueError("unknown configuration %r; choose among %s"
-                         % (config, sorted(CONFIGS)))
+                         % (config, sorted(ALL_CONFIGS)))
     params = regression_file()
-    params.update(CONFIGS[config])
+    params.update(ALL_CONFIGS[config])
     if quick:
         params.update(QUICK)
     return params

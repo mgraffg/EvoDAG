@@ -426,3 +426,18 @@ def test_ensemble_string_labels():
     proba = ens.predict_proba(X)
     np.testing.assert_allclose(proba.sum(axis=1), 1)
     assert (ens.classes_[proba.argmax(axis=1)] == ens.predict(X)).all()
+
+
+def test_regressor_powmul_params():
+    from EvoDAG.node import PowMul
+    from test_command_line import default_nargs
+    rng = np.random.RandomState(0)
+    X = rng.uniform(0.5, 2, (150, 3))
+    y = 3 * X[:, 0] ** 2 * np.sqrt(X[:, 1])
+    try:
+        m = EvoDAGRegressor(popsize=30, early_stopping_rounds=30,
+                            params={"PowMul": 2}).fit(X, y)
+        assert PowMul in m._engine().function_set
+        assert m.predict(X).shape == (150,)
+    finally:
+        default_nargs()

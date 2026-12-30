@@ -78,7 +78,8 @@ def covered(keys, name):
 
 
 def test_every_node_class_is_covered():
-    keys = golden_keys('nodes_single') | golden_keys('nodes_multiple')
+    keys = (golden_keys('nodes_single') | golden_keys('nodes_multiple') |
+            golden_keys('nodes_opt_in'))
     abstract = {'Function', 'Function1', 'OneArg'}
     classes = [c for _, c in inspect.getmembers(node_module, inspect.isclass)
                if c.__module__ == node_module.__name__ and
@@ -117,5 +118,5 @@ def test_fingerprint_is_stable_and_platform_groups_exist():
     assert len(record.recorded_fingerprint()) == 64
     assert 'endtoend_classifier' in record.PLATFORM_GROUPS
     assert 'density' in record.PLATFORM_GROUPS
-    assert not {'nodes_single', 'nodes_multiple', 'kernels', 'masks',
-                'readers'} & record.PLATFORM_GROUPS
+    assert not {'nodes_single', 'nodes_multiple', 'nodes_opt_in', 'kernels',
+                'masks', 'readers'} & record.PLATFORM_GROUPS

@@ -63,7 +63,7 @@ from EvoDAG.node import (Variable, Function, Add, Mul, Div, Atan2, Hypot,
                          Acosh, Asinh, Atanh, Exp, Expm1, Log, Log2, Log10,
                          Log1p, Lgamma, Sqrt, Sq, Sign, Fabs, Ceil, Floor,
                          Min, Max, Argmax, Argmin, NaiveBayes, NaiveBayesMN,
-                         Centroid, MultipleVariables)
+                         Centroid, MultipleVariables, PowMul)
 
 GOLDEN_DIR = Path(__file__).resolve().parent
 
@@ -77,7 +77,7 @@ PRISTINE_NARGS = {
     'Floor': 1, 'Hypot': 2, 'Lgamma': 1, 'Log': 1, 'Log10': 1, 'Log1p': 1,
     'Log2': 1, 'Max': 2, 'Min': 2, 'Mul': 2, 'MultipleVariables': 5,
     'NaiveBayes': 2, 'NaiveBayesMN': 2, 'Sign': 1, 'Sin': 1, 'Sinh': 1,
-    'Sq': 1, 'Sqrt': 1, 'Tan': 1, 'Tanh': 1}
+    'Sq': 1, 'Sqrt': 1, 'Tan': 1, 'Tanh': 1, 'PowMul': 2}
 
 ONE_ARG = [Acos, Asin, Atan, Cos, Sin, Tan, Cosh, Sinh, Tanh, Acosh, Asinh,
            Atanh, Exp, Expm1, Log, Log2, Log10, Log1p, Lgamma, Sqrt, Sq, Sign,
@@ -101,8 +101,15 @@ NAIVE_BAYES_ARGS = {
     NaiveBayesMN: [[0, 3], [3, 5], [1, 3, 4]],
     Centroid: [[0, 3], [1, 4, 5]]}
 
+# the opt-in functions (not in the engine's default function set), recorded
+# in their own group, ``nodes_opt_in``, so that adding one leaves the files of
+# the other groups as they were
+OPT_IN_ARGS = {
+    PowMul: [[0, 3], [1, 4], [0, 2], [5, 6], [3, 6, 7], [0, 3, 4, 6]]}
+
 # every node class that has to be covered by a golden case
-NODE_CLASSES = ONE_ARG + list(MULTI_ARGS) + list(NAIVE_BAYES_ARGS)
+NODE_CLASSES = (ONE_ARG + list(MULTI_ARGS) + list(NAIVE_BAYES_ARGS) +
+                list(OPT_IN_ARGS))
 
 
 def reset_nargs():
@@ -333,6 +340,27 @@ def build_nodes_multiple():
     gp = make_gp(True, X, Xts, y_cl)
     args = multiple_output_nodes(gp, X, Xts)
     node_cases(arrays, meta, gp, args, True, True)
+    return arrays, meta
+
+
+def build_nodes_opt_in():
+    """The opt-in functions with one output (regression) and with several
+    (classification), on the inputs of ``nodes_single`` and
+    ``nodes_multiple``; the keys are ``<class>.<single|multiple>.<variables>``."""
+    arrays, meta = {}, {}
+    X, Xts, y_reg, y_cl = node_problem()
+    gp = make_gp(False, X, Xts, y_reg)
+    problems = [('single', gp, gp.X)]
+    gp = make_gp(True, X, Xts, y_cl)
+    problems.append(('multiple', gp, multiple_output_nodes(gp, X, Xts)))
+    for name, gp, args in problems:
+        kw = dict(ytr=gp._ytr, mask=gp._mask)
+        for cls, lst in OPT_IN_ARGS.items():
+            for variables in lst:
+                key = '%s.%s.%s' % (cls.__name__, name,
+                                    '-'.join(str(i) for i in variables))
+                record_node(arrays, meta, key,
+                            lambda: cls(variables, finite=True, **kw), args)
     return arrays, meta
 
 
@@ -839,6 +867,7 @@ def build_readers():
 GROUPS = {
     'nodes_single': build_nodes_single,
     'nodes_multiple': build_nodes_multiple,
+    'nodes_opt_in': build_nodes_opt_in,
     'kernels': build_kernels,
     'masks': build_masks,
     'endtoend_classifier': build_endtoend_classifier,

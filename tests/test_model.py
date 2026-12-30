@@ -17,6 +17,7 @@ from test_root import cl
 from test_root import X
 from EvoDAG import array_utils as au
 import numpy as np
+import pytest
 from test_command_line import default_nargs
 from numpy.testing import assert_almost_equal as assert_almost_equals
 
@@ -432,3 +433,80 @@ def test_max_training_size():
         assert t <= 6
         return
     assert False        
+
+
+def _powmul_problem():
+    rng = np.random.RandomState(0)
+    Xp = rng.uniform(0.5, 2, (200, 3))
+    y = 3 * Xp[:, 0] ** 2 * np.sqrt(Xp[:, 1])
+    return Xp, y
+
+
+def _gzip_roundtrip(obj, fname):
+    import gzip
+    import pickle
+    with gzip.open(fname, 'w') as fpt:
+        pickle.dump(obj, fpt)
+    with gzip.open(fname) as fpt:
+        return pickle.load(fpt)
+
+
+# Which nodes the early stopping individual keeps depends on the floating point
+# arithmetic of the platform (review fix-2, found after the fact on the macOS
+# CI of PR #116): these tests do not assert what an evolution selected. The
+# model that is stored is built from a PowMul node of the history, which an
+# evolution whose only function is PowMul always has.
+
+def test_powmul_fit_with_its_key_and_store(tmp_path):
+    from EvoDAG.model import EvoDAG as SingleEvoDAG
+    from EvoDAG.node import PowMul
+    Xp, y = _powmul_problem()
+    try:
+        m = SingleEvoDAG(classifier=False, PowMul=2, popsize=50,
+                         early_stopping_rounds=50, seed=0, time_limit=None)
+        assert PowMul in m.model.function_set
+        m.fit(Xp, y)
+        hy = m.predict(Xp)
+        assert hy.shape == (200,) and np.all(np.isfinite(hy))
+        m2 = _gzip_roundtrip(m, str(tmp_path / 'model.evodag'))
+        assert np.all(m2.predict(Xp) == hy)
+    finally:
+        default_nargs()
+
+
+@pytest.mark.parametrize('classifier', [False, True])
+def test_powmul_model_store_and_load(tmp_path, classifier):
+    from EvoDAG import RootGP
+    from EvoDAG.node import PowMul
+    Xp, y = _powmul_problem()
+    kw = {}
+    if classifier:
+        y = (Xp[:, 0] ** 2 * Xp[:, 1] > 2).astype(int)
+        y[Xp[:, 2] > 1.8] = 2
+        kw = dict(multiple_outputs=True)
+    gp = RootGP(generations=np.inf, popsize=20, early_stopping_rounds=20,
+                function_set=[PowMul], seed=0, classifier=classifier,
+                **kw).fit(Xp, y)
+    candidates = [n for n in gp.population.hist if isinstance(n, PowMul)]
+    assert len(candidates)
+    model = gp.model(v=candidates[-1])
+    nodes = [n for n in model._hist if isinstance(n, PowMul)]
+    assert len(nodes)
+    for n in nodes:
+        if classifier:
+            assert isinstance(n.weight, list) and len(n.weight) == 3
+            assert all(len(w) == n.nargs + 1 for w in n.weight)
+        else:
+            assert len(n.weight) == n.nargs + 1
+    hy = model.decision_function(Xp)
+    model2 = _gzip_roundtrip(model, str(tmp_path / 'model.evodag'))
+    nodes2 = [n for n in model2._hist if isinstance(n, PowMul)]
+    assert len(nodes2) == len(nodes)
+    for a, b in zip(nodes, nodes2):
+        assert np.all(np.asarray(a.weight) == np.asarray(b.weight))
+    hy2 = model2.decision_function(Xp)
+    if classifier:
+        assert all(np.all(a == b) for a, b in zip(hy, hy2))
+    else:
+        assert np.all(hy2 == hy)
+    assert np.all(model2.predict(Xp) == model.predict(Xp))

@@ -290,8 +290,9 @@ class CommandLineParams(CommandLine):
 
     def fs_type_constraint(self, params):
         """Remove from ``params`` the functions that do not apply to the task (classification or regression)."""
+        from .base import function_registry
         fs_class = {}
-        for x in EvoDAG()._function_set:
+        for x in function_registry():
             fs_class[x.__name__] = x
         p_delete = []
         for x in params.keys():
