@@ -110,7 +110,8 @@ Modules in the order the data flows; each is documented in the developer referen
   Nemenyi critical difference, to choose the regression default); their data and results go to the regression subdirectory
   of the ignored experiments directory.
   `benchmarks/powmul/` holds `benchmarks/powmul/report.py`, which reads the stored results of both campaigns and writes a
-  Markdown report comparing each default with its PowMul configuration (wins, ties and losses, Wilcoxon, training time).
+  Markdown report comparing each default with its PowMul configuration (wins, ties and losses, Wilcoxon, training time),
+  and `benchmarks/powmul/README.md`, that report on the campaigns of both tasks (run by issue #115) under a short introduction.
   Those configurations, `rnd-rnd-pow` and `prs-fit-pow` (the default with `Mul` 0 and `PowMul` 20), are in a dictionary
   `POWMUL_CONFIGS` of `benchmarks/ecj2022/configs.py` and `benchmarks/regression/configs.py`, apart from `CONFIGS`, so that the
   summaries, the pairwise tests, the comparison and the Performance page do not change; `params_for` and the run and submit
