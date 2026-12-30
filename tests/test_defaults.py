@@ -285,3 +285,47 @@ def test_parameter_search_samples(task, expected, tmp_path, monkeypatch):
         for key in ("selection", "first_selection", "heuristic_functions",
                     "negative_selection"):
             assert configuration[key] == expected[key], key
+
+
+def test_powmul_is_opt_in_and_used_by_no_default():
+    """``PowMul`` is only available: no default file, random search space,
+    constructor default, engine, model, ensemble member, estimator or
+    benchmark configuration uses it (review fix-1, found after issue #1)."""
+    import importlib.util
+    from EvoDAG.node import PowMul
+    from EvoDAG.utils import RandomParameterSearch
+    for name in ("default_parameters.json", "default_parameters_r.json",
+                 "parameter_values.json"):
+        assert "PowMul" not in json.loads((CONF / name).read_text())
+    assert PowMul not in EvoDAG()._function_set
+    engines = [RGP.init(), RGP.init(classifier=False), SingleModel()._m,
+               SingleModel(classifier=False)._m]
+    for classifier in (True, False):
+        ensemble = EvoDAGE(n_estimators=2, classifier=classifier)
+        engines += [SingleModel(**params)._m for params in ensemble._m._evodags]
+    try:
+        import sklearn  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        from EvoDAG import EvoDAGClassifier, EvoDAGRegressor
+        engines += [EvoDAGClassifier()._engine(), EvoDAGRegressor()._engine()]
+    assert len(engines) >= 8
+    for engine in engines:
+        assert PowMul not in engine.function_set
+    from test_command_line import default_nargs
+    try:
+        for params in RandomParameterSearch(npoints=50, seed=0):
+            assert "PowMul" not in params
+            args = RandomParameterSearch.process_params(params)
+            assert PowMul not in args["function_set"]
+    finally:
+        default_nargs()  # process_params sets the nargs of the classes
+    root = Path(__file__).resolve().parents[1] / "benchmarks"
+    for path, name in [("ecj2022", "rnd-rnd-pow"), ("regression", "prs-fit-pow")]:
+        spec = importlib.util.spec_from_file_location(
+            "configs_for_powmul_%s" % path, root / path / "configs.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        assert name not in module.CONFIGS
+        assert all("PowMul" not in c for c in module.CONFIGS.values())
